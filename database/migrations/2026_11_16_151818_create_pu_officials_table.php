@@ -17,9 +17,13 @@ return new class extends Migration
             $table->uuid('id')->primary();
             $table->foreignUuid('pu_id')->unique()->constrained('pus')->cascadeOnDelete()->cascadeOnUpdate();
             $table->string('po_name');
+            $table->string('po_phone', 30);
             $table->string('apo1_name');
+            $table->string('apo1_phone', 30);
             $table->string('apo2_name');
+            $table->string('apo2_phone', 30);
             $table->string('security_name');
+            $table->string('security_phone', 30);
             $table->foreignUuid('updated_by')->nullable()->constrained('users')->nullOnDelete()->cascadeOnUpdate();
             $table->timestamps();
         });

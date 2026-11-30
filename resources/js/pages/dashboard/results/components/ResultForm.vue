@@ -8,7 +8,7 @@ import Textarea from '@/components/ui/form/Textarea.vue';
 import { useLocationModel } from '@/composables/useLocationModel';
 import type { LocationApiOption, LocationLevel } from '@/types/location';
 import type { ElectionOption, LocationOption, OfficeOption, PartyOption } from '@/types/result';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 
 interface FormShape {
     state_id: string | null;
@@ -33,6 +33,7 @@ interface Props {
     submitLabel?: string;
     elections?: ElectionOption[];
     offices?: OfficeOption[];
+    officeGroups?: Record<string, string[]>;
     parties?: PartyOption[];
     states?: LocationOption[];
 }
@@ -40,6 +41,7 @@ const props = withDefaults(defineProps<Props>(), {
     submitLabel: 'Save',
     elections: () => [],
     offices: () => [],
+    officeGroups: () => ({}),
     parties: () => [],
     states: () => [],
 });
@@ -55,6 +57,17 @@ function handleLocationSelected(payload: { level: LocationLevel; option: Locatio
 }
 
 const totalValidVotes = computed(() => Object.values(props.form.party_votes || {}).reduce((sum, v) => sum + (Number(v) || 0), 0));
+const availableOffices = computed(() => {
+    const election = props.elections.find((item) => item.value === props.form.election_id);
+    const allowed = election?.type ? props.officeGroups[election.type] ?? [] : props.offices.map((item) => item.value);
+    return props.offices.filter((item) => allowed.includes(item.value));
+});
+
+watch(() => props.form.election_id, () => {
+    if (!availableOffices.value.some((item) => item.value === props.form.office)) {
+        props.form.office = availableOffices.value[0]?.value ?? null;
+    }
+});
 </script>
 
 <template>
@@ -84,7 +97,7 @@ const totalValidVotes = computed(() => Object.values(props.form.party_votes || {
                 <div>
                     <SearchSelect
                         v-model="form.office"
-                        :options="offices"
+                        :options="availableOffices"
                         label="Office"
                         placeholder="Select office"
                         search-placeholder="Search office…"

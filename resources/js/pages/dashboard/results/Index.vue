@@ -13,7 +13,7 @@ import { useDataTable } from '@/composables/table/useDataTable';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { LocationOption, OfficeOption, PartyOption, Result, ResultFilterOptions, ResultStatistics } from '@/types/result';
 import type { DataTableResponse } from '@/types/table';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { FileBarChart, Plus } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import { columns } from './columns';
@@ -22,7 +22,8 @@ import ResultForm from './components/ResultForm.vue';
 interface FormOptions {
     offices: OfficeOption[];
     parties: PartyOption[];
-    elections: { value: string; label: string }[];
+    elections: { value: string; label: string; type?: string; type_label?: string }[];
+    officeGroups: Record<string, string[]>;
     states: LocationOption[];
 }
 
@@ -33,12 +34,13 @@ interface Props {
     formOptions: FormOptions;
     filters: Record<string, string>;
     canUpload: boolean;
+    canAnalyse: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
     filters: () => ({}),
     filterOptions: () => ({ offices: [], statuses: [], states: [] }),
-    formOptions: () => ({ offices: [], parties: [], states: [], elections: [] }),
+    formOptions: () => ({ offices: [], parties: [], states: [], elections: [], officeGroups: {} }),
 });
 
 const table = useDataTable()
@@ -222,10 +224,20 @@ function closeDeleteDialog() {
                     <h2 class="text-lg font-black text-gray-900 sm:text-xl">Results Management</h2>
                     <p class="mt-1 text-xs font-medium text-gray-500 sm:text-sm">Upload and verify election results by polling unit</p>
                 </div>
-                <Button v-if="canUpload" @click="openUpload" class="w-full sm:w-auto">
-                    <Plus class="h-4 w-4" />
-                    Upload Result
-                </Button>
+                <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                    <Link
+                        v-if="canAnalyse"
+                        :href="route('election-analysis.index')"
+                        class="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-4 text-sm font-bold text-red-700 transition hover:bg-red-50 sm:w-auto"
+                    >
+                        <FileBarChart class="h-4 w-4" />
+                        Generate Result Analysis
+                    </Link>
+                    <Button v-if="canUpload" @click="openUpload" class="w-full sm:w-auto">
+                        <Plus class="h-4 w-4" />
+                        Upload Result
+                    </Button>
+                </div>
             </div>
 
             <div class="grid grid-cols-2 gap-4 xl:grid-cols-4">
@@ -324,6 +336,7 @@ function closeDeleteDialog() {
                 :submit-label="editingResult ? 'Save changes' : 'Upload result'"
                 :offices="formOptions.offices"
                 :elections="formOptions.elections"
+                :office-groups="formOptions.officeGroups"
                 :parties="formOptions.parties"
                 :states="formOptions.states"
                 @submit="submit"

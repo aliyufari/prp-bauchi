@@ -51,7 +51,7 @@ export interface ResultStatistics {
 }
 
 export interface OfficeOption { value: string; label: string }
-export interface ElectionOption { value: string; label: string }
+export interface ElectionOption { value: string; label: string; type?: string; type_label?: string }
 export interface PartyOption { value: string; label: string }
 export interface LocationOption { id: string; name: string }
 

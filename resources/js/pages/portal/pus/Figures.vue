@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
-import { ArrowLeft, Camera, CheckCircle2, ImagePlus, LockKeyhole, ScanText, Trash2, Vote } from 'lucide-vue-next'
+import CameraPhotoCapture from '@/components/pu/CameraPhotoCapture.vue'
+import { ArrowLeft, CheckCircle2, ImagePlus, LockKeyhole, ScanText, Trash2, Vote } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
-interface Option { value: string; label: string }
-interface ElectionOption { id: string; name: string; date: string | null }
+interface Option { value: string; label: string; enabled?: boolean }
+interface ElectionOption { id: string; name: string; type?: string; type_label?: string; date: string | null }
 interface ExistingResult {
   id: string
   accredited_voters: number
@@ -66,6 +67,7 @@ watch(() => [props.selectedElectionId, props.office, props.result], () => {
 }, { deep: true })
 
 function submit() {
+  if (!props.canEdit) return
   form.post(route('portal.pus.figures.save', { pu: props.pu.id }), {
     forceFormData: true,
     preserveScroll: true,
@@ -75,7 +77,6 @@ function submit() {
   })
 }
 
-const cameraInput = ref<HTMLInputElement | null>(null)
 const galleryInput = ref<HTMLInputElement | null>(null)
 const resultSheetFile = ref<File | null>(null)
 const resultSheetPreview = ref<string | null>(null)
@@ -87,7 +88,8 @@ const ocrConfidence = ref<number | null>(null)
 let tesseractScript: Promise<void> | null = null
 
 type OcrWorker = {
-  recognize: (image: File) => Promise<{ data: { text: string; confidence: number } }>
+  recognize: (image: HTMLCanvasElement) => Promise<{ data: { text: string; confidence: number } }>
+  setParameters?: (parameters: Record<string, string>) => Promise<void>
   terminate: () => Promise<void>
 }
 
@@ -97,7 +99,12 @@ declare global {
       createWorker: (
         language: string,
         oem?: number,
-        options?: { logger?: (message: { status?: string; progress?: number }) => void },
+        options?: {
+          logger?: (message: { status?: string; progress?: number }) => void
+          workerPath?: string
+          corePath?: string
+          langPath?: string
+        },
       ) => Promise<OcrWorker>
     }
   }
@@ -156,26 +163,82 @@ function extractNumber(text: string, expression: RegExp): number | null {
   return Number.isSafeInteger(value) && value >= 0 ? value : null
 }
 
+const PARTY_OCR_ALIASES: Record<string, string[]> = {
+  A: ['ACCORD'], AA: ['ACTION ALLIANCE'], ADP: ['ACTION DEMOCRATIC PARTY'],
+  APP: ['ACTION PEOPLES PARTY', "ACTION PEOPLE'S PARTY"], AAC: ['AFRICAN ACTION CONGRESS'],
+  ADC: ['AFRICAN DEMOCRATIC CONGRESS'], APC: ['ALL PROGRESSIVES CONGRESS'],
+  APGA: ['ALL PROGRESSIVES GRAND ALLIANCE'], APM: ['ALLIED PEOPLES MOVEMENT'],
+  BP: ['BOOT PARTY'], DLA: ['DEMOCRATIC LEADERSHIP ALLIANCE'], LP: ['LABOUR PARTY', 'LABOR PARTY'],
+  NDP: ['NATIONAL DEMOCRATIC PARTY'], NRM: ['NATIONAL RESCUE MOVEMENT'],
+  NNPP: ['NEW NIGERIA PEOPLES PARTY', "NEW NIGERIA PEOPLE'S PARTY"],
+  NDC: ['NATIONAL DEMOCRATIC CONGRESS'], PDP: ['PEOPLES DEMOCRATIC PARTY', "PEOPLE'S DEMOCRATIC PARTY"],
+  PRP: ['PEOPLES REDEMPTION PARTY', "PEOPLE'S REDEMPTION PARTY"],
+  SDP: ['SOCIAL DEMOCRATIC PARTY'], YPP: ['YOUNG PROGRESSIVES PARTY'],
+  YP: ['YOUNG PARTY'], ZLP: ['ZENITH LABOUR PARTY'], OTHERS: ['OTHER PARTIES', 'OTHERS'],
+}
+
+function numberAfterLabel(line: string, labels: string[]): number | null {
+  const escaped = labels.map((label) => label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'))
+  const expression = new RegExp(`(?:^|[^A-Z])(?:${escaped.join('|')})(?:\\s*(?:VOTES?|NO\\.?))?\\s*[:|.\\-]?\\s*([0-9][0-9,]{0,10})\\b`, 'i')
+  const match = line.match(expression)
+  if (!match?.[1]) return null
+  const value = Number(match[1].replace(/,/g, ''))
+  return Number.isSafeInteger(value) && value >= 0 ? value : null
+}
+
 function extractPartyNumber(lines: string[], acronym: string): number | null {
-  const escaped = acronym.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const expression = new RegExp(`^\\s*${escaped}\\s*(?:[:|.-]\\s*)?([0-9][0-9,]{0,10})\\b`, 'i')
-  for (let index = 0; index < lines.length; index++) {
-    const match = lines[index].match(expression)
-    if (match?.[1]) {
-      const value = Number(match[1].replace(/,/g, ''))
+  const code = acronym.toUpperCase()
+  const aliases = [code, ...(PARTY_OCR_ALIASES[code] ?? [])]
+  for (const line of lines) {
+    const value = numberAfterLabel(line.toUpperCase(), aliases)
+    if (value !== null) return value
+  }
+  // Some scanned forms put the party name/code on one line and the figure on
+  // the next line. Only accept this when the preceding line is a party label.
+  for (let index = 0; index < lines.length - 1; index++) {
+    const normalizeLabel = (value: string) => value.toUpperCase().replace(/[^A-Z]/g, ' ').replace(/\s+/g, ' ').trim()
+    const normalized = normalizeLabel(lines[index])
+    if (!aliases.some((label) => normalized === normalizeLabel(label))) continue
+    const next = lines[index + 1].match(/^\s*([0-9][0-9,]{0,10})\b/)
+    if (next?.[1]) {
+      const value = Number(next[1].replace(/,/g, ''))
       if (Number.isSafeInteger(value) && value >= 0) return value
-    }
-    if (new RegExp(`^\\s*${escaped}\\s*$`, 'i').test(lines[index]) && lines[index + 1]) {
-      const next = lines[index + 1].match(/^\s*([0-9][0-9,]{0,10})\b/)
-      if (next?.[1]) return Number(next[1].replace(/,/g, ''))
     }
   }
   return null
 }
 
+async function prepareOcrImage(file: File): Promise<HTMLCanvasElement> {
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(2.5, 2800 / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) {
+    bitmap.close()
+    throw new Error('The photo could not be prepared for text recognition.')
+  }
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close()
+
+  const image = context.getImageData(0, 0, canvas.width, canvas.height)
+  for (let index = 0; index < image.data.length; index += 4) {
+    const luminance = image.data[index] * 0.299 + image.data[index + 1] * 0.587 + image.data[index + 2] * 0.114
+    const enhanced = Math.max(0, Math.min(255, (luminance - 128) * 1.35 + 128))
+    image.data[index] = enhanced
+    image.data[index + 1] = enhanced
+    image.data[index + 2] = enhanced
+  }
+  context.putImageData(image, 0, 0)
+  return canvas
+}
+
 async function readFiguresFromPhoto() {
   const imageFile = resultSheetFile.value
-  if (!imageFile || ocrBusy.value || !canEdit) return
+  if (!imageFile || ocrBusy.value || !props.canEdit) return
   ocrBusy.value = true
   ocrProgress.value = 0
   ocrError.value = ''
@@ -184,13 +247,16 @@ async function readFiguresFromPhoto() {
   try {
     await loadOcrEngine()
     worker = await window.Tesseract!.createWorker('eng', 1, {
+      workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
+      corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',
+      langPath: 'https://tessdata.projectnaptha.com/4.0.0',
       logger: (message) => {
-        if (message.status === 'recognizing text' && typeof message.progress === 'number') {
-          ocrProgress.value = Math.round(message.progress * 100)
-        }
+        if (typeof message.progress === 'number') ocrProgress.value = Math.round(message.progress * 100)
       },
     })
-    const { data } = await worker.recognize(imageFile)
+    await worker.setParameters?.({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' })
+    const preparedImage = await prepareOcrImage(imageFile)
+    const { data } = await worker.recognize(preparedImage)
     ocrText.value = data.text
     ocrConfidence.value = Math.round(data.confidence)
 
@@ -256,7 +322,7 @@ onBeforeUnmount(() => {
       <div class="grid gap-4 sm:grid-cols-2">
         <label class="block text-sm font-semibold text-neutral-700">Election
           <select v-model="electionId" class="mt-1.5 min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3 text-sm" :disabled="elections.length < 2">
-            <option v-for="item in elections" :key="item.id" :value="item.id">{{ item.name }}{{ item.date ? ` · ${item.date}` : '' }}</option>
+            <option v-for="item in elections" :key="item.id" :value="item.id">{{ item.name }}{{ item.type_label ? ` · ${item.type_label}` : '' }}{{ item.date ? ` · ${item.date}` : '' }}</option>
           </select>
         </label>
         <label class="block text-sm font-semibold text-neutral-700">Office
@@ -280,29 +346,19 @@ onBeforeUnmount(() => {
       </div>
       <p v-if="!canEdit" class="rounded-lg bg-neutral-100 p-3 text-sm text-neutral-600">This submission can no longer be changed because it has been verified or disputed. Contact an administrator if a correction is required.</p>
 
-      <section v-if="canEdit" class="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50 p-4">
-        <div class="flex items-center gap-2">
-          <ScanText class="h-5 w-5 text-red-600" />
-          <div>
-            <h2 class="text-sm font-black text-neutral-900">Read figures from result-sheet photo</h2>
-            <p class="text-xs text-neutral-500">Take a new photo or choose one already on your device.</p>
-          </div>
-        </div>
-        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-red-600 px-3 text-sm font-bold text-white hover:bg-red-700" @click="cameraInput?.click()">
-            <Camera class="h-4 w-4" />Take photo
-          </button>
-          <button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-3 text-sm font-bold text-neutral-800 hover:bg-neutral-100" @click="galleryInput?.click()">
-            <ImagePlus class="h-4 w-4" />Choose from device
+      <section v-if="canEdit" class="space-y-3">
+        <CameraPhotoCapture :max-mb="10" :disabled="!canEdit" @captured="setResultSheet($event)" @error="ocrError = $event" />
+        <div>
+          <button type="button" class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-3 text-sm font-bold text-neutral-800 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-50" :disabled="!canEdit" @click="galleryInput?.click()">
+            <ImagePlus class="h-4 w-4" />Choose photo from device
           </button>
         </div>
-        <input ref="cameraInput" type="file" accept="image/*" capture="environment" class="sr-only" @change="chooseResultSheet" />
-        <input ref="galleryInput" type="file" accept="image/*" class="sr-only" @change="chooseResultSheet" />
+        <input ref="galleryInput" type="file" accept="image/*" class="sr-only" :disabled="!canEdit" @change="chooseResultSheet" />
         <div v-if="resultSheetPreview" class="flex flex-col gap-3 sm:flex-row sm:items-start">
           <img :src="resultSheetPreview" alt="Selected result sheet" class="max-h-72 w-full rounded-lg border border-neutral-200 bg-white object-contain sm:max-w-xs" />
           <div class="flex-1 space-y-2">
             <p class="break-all text-xs font-semibold text-neutral-700">{{ resultSheetFile?.name }}</p>
-            <button type="button" :disabled="ocrBusy" class="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-neutral-900 px-3 text-sm font-bold text-white hover:bg-neutral-800 disabled:opacity-50" @click="readFiguresFromPhoto">
+            <button type="button" :disabled="ocrBusy || !canEdit" class="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-neutral-900 px-3 text-sm font-bold text-white hover:bg-neutral-800 disabled:opacity-50" @click="readFiguresFromPhoto">
               <ScanText class="h-4 w-4" />{{ ocrBusy ? `Reading photo… ${ocrProgress}%` : 'Read figures from photo' }}
             </button>
             <button type="button" class="inline-flex min-h-9 items-center gap-1 text-xs font-bold text-red-700 hover:underline" @click="setResultSheet(null)">
@@ -316,7 +372,7 @@ onBeforeUnmount(() => {
           <summary class="cursor-pointer text-xs font-bold text-neutral-700">Show text detected in the photo</summary>
           <pre class="mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-xs text-neutral-600">{{ ocrText }}</pre>
         </details>
-        <p class="text-[11px] leading-relaxed text-neutral-500">The photo is attached to your submission as evidence. Text recognition runs in your browser and needs an internet connection the first time. Always check the numbers yourself before submitting.</p>
+        <p class="text-[11px] leading-relaxed text-neutral-500">The photo is attached to your submission as evidence. Text recognition runs in your browser. The OCR engine and English language data are loaded when first used, so an internet connection is required. Always check the numbers yourself before submitting.</p>
         <p v-if="form.errors.result_sheet" class="text-xs font-semibold text-red-700">{{ form.errors.result_sheet }}</p>
       </section>
 
@@ -335,7 +391,7 @@ onBeforeUnmount(() => {
         <legend class="text-sm font-black text-neutral-900">Votes recorded for each party</legend>
         <p class="text-xs text-neutral-500">Enter the figures exactly as shown on the polling-unit result sheet. Use zero where a party received no votes.</p>
         <div class="grid gap-3 sm:grid-cols-2">
-          <label v-for="party in parties" :key="party.value" class="block text-sm font-semibold text-neutral-700">{{ party.label }} votes
+          <label v-for="party in parties" :key="party.value" class="block text-sm font-semibold text-neutral-700">{{ party.label }}
             <input v-model.number="form.party_votes[party.value]" type="number" min="0" class="mt-1.5 min-h-11 w-full rounded-lg border border-neutral-300 px-3 tabular-nums" :disabled="!canEdit" />
           </label>
         </div>

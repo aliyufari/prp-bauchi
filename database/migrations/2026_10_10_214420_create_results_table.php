@@ -53,10 +53,7 @@ return new class extends Migration
                 ->cascadeOnUpdate();
 
             // Election result details
-            $table->enum(
-                'office',
-                array_column(AspirantOffice::cases(), 'value')
-            );
+            $table->enum('office', array_column(AspirantOffice::cases(), 'value'));
 
             $table->date('date')->nullable();
 

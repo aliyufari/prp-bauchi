@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Traits\HasUppercaseLocationName;
+
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Constituency extends Model
 {
+    use HasUppercaseLocationName;
     use HasUuids;
 
     protected $fillable = [

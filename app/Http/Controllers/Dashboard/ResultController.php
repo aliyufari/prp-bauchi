@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard;
 
 use App\Enums\AspirantOffice;
 use App\Enums\ElectionParty;
+use App\Enums\ElectionType;
 use App\Enums\ResultStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Result\StoreResultRequest;
@@ -55,11 +56,15 @@ class ResultController extends Controller
                 'states' => $states,
                 'elections' => Election::query()->orderByDesc('date')->orderBy('name')->get()->map(fn (Election $election) => [
                     'value' => $election->id,
-                    'label' => $election->name.($election->date ? ' · '.$election->date->toDateString() : ''),
+                    'label' => $election->name.' · '.($election->type?->label() ?? 'Election').($election->date ? ' · '.$election->date->toDateString() : ''),
+                    'type' => $election->type?->value,
+                    'type_label' => $election->type?->label(),
                 ])->values(),
+                'officeGroups' => collect(ElectionType::cases())->mapWithKeys(fn (ElectionType $type) => [$type->value => $type->officeValues()]),
             ],
             'filters' => $request->only(['search', 'office', 'status', 'state', 'zone', 'lga', 'ward', 'pu']),
             'canUpload' => $user->checkPermissionTo('results.upload'),
+            'canAnalyse' => $user->checkPermissionTo('results.analyse'),
         ]);
     }
 

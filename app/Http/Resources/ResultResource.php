@@ -64,7 +64,6 @@ class ResultResource extends JsonResource
 
             'can_edit' => $user ? $user->can('update', $this->resource) : false,
             'can_verify' => $user ? $user->can('verify', $this->resource) : false,
-            'can' => $this->abilities($request),
 
             'created_at' => $this->created_at?->toISOString(),
         ];

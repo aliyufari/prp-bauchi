@@ -10,7 +10,7 @@ class PuOfficial extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['pu_id', 'po_name', 'apo1_name', 'apo2_name', 'security_name', 'updated_by'];
+    protected $fillable = ['pu_id', 'po_name', 'po_phone', 'apo1_name', 'apo1_phone', 'apo2_name', 'apo2_phone', 'security_name', 'security_phone', 'updated_by'];
 
     public function pu(): BelongsTo
     {

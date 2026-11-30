@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Pu;
 use App\Models\User;
 use App\Support\Jurisdiction;
+use App\Support\ElectionOffices;
 use App\Support\LocationChain;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -160,17 +161,14 @@ class PortalController extends Controller
 
     private function office(Request $request): AspirantOffice
     {
-        $active = (array) config('elections.active_offices', ['governor']);
+        $active = ElectionOffices::values();
         $asked = AspirantOffice::tryFrom((string) $request->query('office'));
 
-        return ($asked && in_array($asked->value, $active, true)) ? $asked : (AspirantOffice::tryFrom($active[0] ?? '') ?? AspirantOffice::GOVERNOR);
+        return ($asked && in_array($asked->value, $active, true)) ? $asked : ElectionOffices::default();
     }
 
     private function officeOptions(): array
     {
-        $active = (array) config('elections.active_offices', ['governor']);
-
-        return collect(AspirantOffice::cases())->filter(fn ($o) => in_array($o->value, $active, true))
-            ->map(fn ($o) => ['value' => $o->value, 'label' => ucwords(str_replace('_', ' ', $o->value))])->values()->all();
+        return ElectionOffices::options();
     }
 }

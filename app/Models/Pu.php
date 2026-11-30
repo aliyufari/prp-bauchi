@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Traits\HasUppercaseLocationName;
+
 use App\Support\Jurisdiction;
 use App\Support\LocationChain;
 use App\Traits\HasJurisdiction;
@@ -15,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 class Pu extends Model
 {
-    use HasUuids, HasJurisdiction;
+    use HasUuids, HasJurisdiction, HasUppercaseLocationName;
 
     protected $fillable = [
         'code',

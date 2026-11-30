@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Dashboard\AspirantController;
 use App\Http\Controllers\Dashboard\DashboardReportController;
+use App\Http\Controllers\Dashboard\ElectionAnalysisController;
 use App\Http\Controllers\Dashboard\CampaignTeamController;
 use App\Http\Controllers\Dashboard\CampaignTeamMemberController;
 use App\Http\Controllers\Dashboard\LocationOptionsController;
@@ -94,6 +95,14 @@ Route::middleware(['auth'])->group(function () {
         Route::get('lgas', [LocationOptionsController::class, 'lgas'])->name('lgas');
         Route::get('wards', [LocationOptionsController::class, 'wards'])->name('wards');
         Route::get('pus', [LocationOptionsController::class, 'pus'])->name('pus');
+    });
+
+    Route::prefix('dashboard/election-analysis')->name('election-analysis.')->group(function () {
+        Route::get('/', [ElectionAnalysisController::class, 'index'])->name('index');
+        Route::post('elections', [ElectionAnalysisController::class, 'storeElection'])->name('elections.store');
+        Route::patch('elections/{election}/toggle', [ElectionAnalysisController::class, 'toggleElection'])->name('elections.toggle');
+        Route::get('export', [ElectionAnalysisController::class, 'exportCsv'])->name('export');
+        Route::get('export/excel', [ElectionAnalysisController::class, 'exportExcel'])->name('export.excel');
     });
 
     Route::prefix('dashboard/results')->name('results.')->group(function () {

@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Dashboard;
 
-use App\Enums\AspirantOffice;
 use App\Enums\ElectionParty;
 use App\Enums\ResultStatus;
 use App\Http\Controllers\Controller;
@@ -11,6 +10,7 @@ use App\Models\Pu;
 use App\Models\PuTaskAudit;
 use App\Models\PuResultSubmission;
 use App\Models\Result;
+use App\Support\ElectionOffices;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -29,13 +29,16 @@ class PartyFigureController extends Controller
         $pu = Pu::query()->visibleTo($user)->with('ward.lga')->whereKey($pu->id)->firstOrFail();
         Gate::forUser($user)->authorize('upload', [Result::class, ['pu_id' => $pu->id]]);
 
-        $officeOptions = $this->officeOptions();
-        $office = (string) $request->query('office', $officeOptions[0]['value'] ?? 'governor');
-        abort_unless(collect($officeOptions)->contains('value', $office), 404);
-
         $elections = Election::query()->where('is_active', true)
-            ->orderByDesc('date')->orderBy('name')->get(['id', 'name', 'date']);
+            ->orderByDesc('date')->orderBy('name')->get(['id', 'name', 'type', 'date']);
         $selectedElection = $elections->firstWhere('id', $request->query('election_id')) ?? $elections->first();
+        $officeOptions = collect(ElectionOffices::allOptions())
+            ->filter(fn (array $option) => ! $selectedElection || $selectedElection->type?->allowsOffice($option['value']))
+            ->values()->all();
+        $requestedOffice = (string) $request->query('office', $officeOptions[0]['value'] ?? '');
+        $office = collect($officeOptions)->contains('value', $requestedOffice)
+            ? $requestedOffice
+            : ($officeOptions[0]['value'] ?? '');
         $result = $selectedElection
             ? Result::query()->where('pu_id', $pu->id)->where('election_id', $selectedElection->id)->where('office', $office)->first()
             : null;
@@ -52,6 +55,8 @@ class PartyFigureController extends Controller
             'elections' => $elections->map(fn (Election $e) => [
                 'id' => $e->id,
                 'name' => $e->name,
+                'type' => $e->type?->value,
+                'type_label' => $e->type?->label(),
                 'date' => $e->date?->toDateString(),
             ])->values(),
             'selectedElectionId' => $selectedElection?->id,
@@ -78,10 +83,11 @@ class PartyFigureController extends Controller
         $pu = Pu::query()->visibleTo($user)->whereKey($pu->id)->firstOrFail();
         Gate::forUser($user)->authorize('upload', [Result::class, ['pu_id' => $pu->id]]);
 
-        $activeOffices = array_column($this->officeOptions(), 'value');
+        // Allow result-entry testing for every supported office, even before an aspirant is registered.
+        $availableOffices = array_column(ElectionOffices::allOptions(), 'value');
         $data = $request->validate([
             'election_id' => ['required', 'uuid', Rule::exists('elections', 'id')->where('is_active', true)],
-            'office' => ['required', Rule::in($activeOffices)],
+            'office' => ['required', Rule::in($availableOffices)],
             'accredited_voters' => ['required', 'integer', 'min:0'],
             'rejected_votes' => ['required', 'integer', 'min:0'],
             'party_votes' => ['required', 'array', 'min:1'],
@@ -110,6 +116,10 @@ class PartyFigureController extends Controller
         }
 
         $election = Election::query()->where('is_active', true)->findOrFail($data['election_id']);
+        if (! $election->type?->allowsOffice($data['office'])) {
+            return back()->withErrors(['office' => 'This office does not belong to the selected election group.'])->withInput();
+        }
+
         $existing = Result::query()->where('pu_id', $pu->id)
             ->where('election_id', $election->id)->where('office', $data['office'])->first();
 
@@ -212,15 +222,4 @@ class PartyFigureController extends Controller
         ])->with('success', 'Party figures submitted for verification.');
     }
 
-    private function officeOptions(): array
-    {
-        $active = (array) config('elections.active_offices', ['governor']);
-
-        return collect(AspirantOffice::cases())
-            ->filter(fn (AspirantOffice $office) => in_array($office->value, $active, true))
-            ->map(fn (AspirantOffice $office) => [
-                'value' => $office->value,
-                'label' => ucwords(str_replace('_', ' ', $office->value)),
-            ])->values()->all();
-    }
 }

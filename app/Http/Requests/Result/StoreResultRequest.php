@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Result;
 
 use App\Enums\ElectionParty;
+use App\Enums\AspirantOffice;
+use App\Models\Election;
 use App\Models\Result;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -27,7 +29,7 @@ class StoreResultRequest extends FormRequest
     {
         return [
             'election_id' => ['required', 'uuid', 'exists:elections,id'],
-            'office' => ['required', Rule::in((array) config('elections.active_offices', ['governor']))],
+            'office' => ['required', Rule::in($this->allowedOffices())],
             'registered_voters' => ['nullable', 'integer', 'min:0'],
             'accredited_voters' => ['required', 'integer', 'min:0'],
             'rejected_votes' => ['required', 'integer', 'min:0'],
@@ -36,6 +38,14 @@ class StoreResultRequest extends FormRequest
             'result_sheet_url' => ['nullable', 'string', 'max:2048'],
             'remarks' => ['nullable', 'string'],
         ];
+    }
+
+
+    protected function allowedOffices(): array
+    {
+        $election = Election::query()->find($this->input('election_id'));
+
+        return $election?->type?->officeValues() ?? array_column(AspirantOffice::cases(), 'value');
     }
 
     public function withValidator(Validator $validator): void

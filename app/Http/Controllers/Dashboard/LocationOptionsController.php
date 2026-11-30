@@ -72,6 +72,13 @@ class LocationOptionsController extends Controller
             $columns[] = "{$table}.{$parent}_id";
         }
 
-        return response()->json($query->get($columns));
+        $rows = $query->get($columns);
+        $rows->each(function ($row) {
+            if (isset($row->name) && is_string($row->name)) {
+                $row->name = mb_strtoupper($row->name, 'UTF-8');
+            }
+        });
+
+        return response()->json($rows);
     }
 }

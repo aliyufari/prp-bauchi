@@ -10,6 +10,7 @@ use App\Models\PuResultSubmission;
 use App\Models\PuTaskAudit;
 use App\Models\User;
 use App\Support\Jurisdiction;
+use App\Support\ElectionOffices;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
@@ -115,7 +116,7 @@ class PuTaskController extends Controller
 
         return Inertia::render('portal/pus/Officials', [
             'pu' => $this->puInfo($pu),
-            'official' => $pu->official?->only(['po_name', 'apo1_name', 'apo2_name', 'security_name']),
+            'official' => $pu->official?->only(['po_name', 'po_phone', 'apo1_name', 'apo1_phone', 'apo2_name', 'apo2_phone', 'security_name', 'security_phone']),
             'updatedAt' => $pu->official?->updated_at?->toIso8601String(),
             'office' => $this->office($request)->value,
         ]);
@@ -127,9 +128,13 @@ class PuTaskController extends Controller
 
         $data = $request->validate([
             'po_name' => ['required', 'string', 'max:120'],
+            'po_phone' => ['required', 'string', 'max:30'],
             'apo1_name' => ['required', 'string', 'max:120'],
+            'apo1_phone' => ['required', 'string', 'max:30'],
             'apo2_name' => ['required', 'string', 'max:120'],
+            'apo2_phone' => ['required', 'string', 'max:30'],
             'security_name' => ['required', 'string', 'max:120'],
+            'security_phone' => ['required', 'string', 'max:30'],
         ], ['required' => 'Please write this name.']);
 
         $existing = PuOfficial::query()->where('pu_id', $pu->id)->first();
@@ -139,7 +144,7 @@ class PuTaskController extends Controller
                 'pu_id' => $pu->id,
                 'action' => $existing ? 'officials_updated' : 'officials_recorded',
                 'details' => [
-                    'before' => $existing?->only(['po_name', 'apo1_name', 'apo2_name', 'security_name']),
+                    'before' => $existing?->only(['po_name', 'po_phone', 'apo1_name', 'apo1_phone', 'apo2_name', 'apo2_phone', 'security_name', 'security_phone']),
                     'after' => $data,
                 ],
                 'performed_by' => $request->user()->id,
@@ -371,7 +376,7 @@ class PuTaskController extends Controller
                     'submitted_by' => $pu->submission?->submitter
                         ? trim($pu->submission->submitter->first_name.' '.$pu->submission->submitter->last_name) : null,
                     'submitted_at' => $pu->submission?->updated_at?->toIso8601String(),
-                    'official' => $pu->official?->only(['po_name', 'apo1_name', 'apo2_name', 'security_name']),
+                    'official' => $pu->official?->only(['po_name', 'po_phone', 'apo1_name', 'apo1_phone', 'apo2_name', 'apo2_phone', 'security_name', 'security_phone']),
                     'activity' => $pu->taskAudits->map(fn (PuTaskAudit $audit) => [
                         'action' => $audit->action,
                         'performed_by' => $audit->performer
@@ -423,10 +428,10 @@ class PuTaskController extends Controller
     /** Office the task belongs to (?office=governor ...). Defaults to governor. */
     private function office(Request $request): AspirantOffice
     {
-        $active = (array) config('elections.active_offices', ['governor']);
+        $active = ElectionOffices::values();
         $asked = AspirantOffice::tryFrom((string) ($request->query('office') ?? $request->input('office')));
 
-        return ($asked && in_array($asked->value, $active, true)) ? $asked : (AspirantOffice::tryFrom($active[0] ?? '') ?? AspirantOffice::GOVERNOR);
+        return ($asked && in_array($asked->value, $active, true)) ? $asked : ElectionOffices::default();
     }
 
     private function forOffice(AspirantOffice $office): \Closure
@@ -441,10 +446,7 @@ class PuTaskController extends Controller
 
     private function officeOptions(): array
     {
-        $active = (array) config('elections.active_offices', ['governor']);
-
-        return collect(AspirantOffice::cases())->filter(fn ($o) => in_array($o->value, $active, true))
-            ->map(fn ($o) => ['value' => $o->value, 'label' => $this->officeLabel($o)])->values()->all();
+        return ElectionOffices::options();
     }
 
     private function agent(Request $request): User
