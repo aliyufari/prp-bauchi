@@ -4,7 +4,6 @@ use App\Enums\Role;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use App\Support\Access;
-use App\Models\Permission;
 
 uses(\Illuminate\Foundation\Testing\RefreshDatabase::class);
 
@@ -13,10 +12,11 @@ test('guests are redirected to the login page', function () {
     $response->assertRedirect('/login');
 });
 
-test('authenticated users with dashboard access can visit the dashboard', function () {
-    $permission = Permission::findOrCreate('dashboard.view', 'web');
+test('admins can visit the dashboard', function () {
+    $this->seed(PermissionSeeder::class);
+    \App\Models\State::create(['name' => 'Bauchi']);
     $user = User::factory()->create();
-    $user->givePermissionTo($permission);
+    $user->assignRole(Role::SUPER_ADMIN->value);
 
     $this->actingAs($user)->get('/dashboard')->assertStatus(200);
 });

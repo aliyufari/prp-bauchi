@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Dashboard;
 
+use App\Support\PerPage;
 use App\Enums\CoordinatorType;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
@@ -42,7 +43,7 @@ class CoordinatorController extends Controller
         $this->applyFilters($query, $request);
         $this->applySort($query, $request);
 
-        $coordinators = $query->paginate($request->integer('per_page', 15))->withQueryString();
+        $coordinators = $query->paginate(PerPage::from($request, 15))->withQueryString();
         $locations = ScopedLocations::options($user);
 
         return Inertia::render('dashboard/coordinators/Index', [

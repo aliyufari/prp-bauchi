@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import Button from '@/components/ui/Button.vue'
 import { computed, ref, watch } from 'vue'
-import { Head, Link, router } from '@inertiajs/vue3'
+import { Head, router } from '@inertiajs/vue3'
 import { Phone, Search } from 'lucide-vue-next'
 import OfficeSelect from '@/components/pu/OfficeSelect.vue'
 import TaskStatus from '@/components/pu/TaskStatus.vue'
@@ -70,7 +71,7 @@ watch(search, () => { clearTimeout(timer); timer = setTimeout(visit, 350) })
           <TaskStatus :done="a.figures_done" done-text="Figures" pending-text="Figures" />
         </div>
         <div class="flex gap-2 text-xs font-bold">
-          <Link :href="route('portal.pus.show', { pu: a.pu.id, office })" class="rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700">Open unit</Link>
+          <Button size="sm" :href="route('portal.pus.show', { pu: a.pu.id, office })">Open unit</Button>
         </div>
       </div>
     </li>

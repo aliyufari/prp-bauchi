@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Dashboard\PortalController;
+use App\Http\Controllers\PublicSiteController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -10,7 +11,12 @@ use Inertia\Inertia;
 | Public
 |--------------------------------------------------------------------------
 */
-Route::get('/', fn () => Inertia::render('Welcome'))->name('home');
+Route::get('/', [PublicSiteController::class, 'home'])->name('home');
+Route::get('aspirants', [PublicSiteController::class, 'aspirants'])->name('public.aspirants');
+Route::get('aspirants/{aspirant}/photo', [PublicSiteController::class, 'photo'])->name('public.aspirants.photo');
+Route::get('about', [PublicSiteController::class, 'about'])->name('public.about');
+Route::get('priorities', [PublicSiteController::class, 'priorities'])->name('public.priorities');
+Route::get('contact', [PublicSiteController::class, 'contact'])->name('public.contact');
 
 /*
 |--------------------------------------------------------------------------
@@ -25,8 +31,13 @@ require __DIR__.'/auth.php';
 |--------------------------------------------------------------------------
 */
 Route::middleware('auth')->group(function () {
+    // Profile pictures (see AvatarController: works without the public/storage link).
+    Route::get('avatars/{file}', \App\Http\Controllers\AvatarController::class)
+        ->where('file', '[A-Za-z0-9_\-]+\.(jpg|jpeg|png|webp|gif)')->name('avatars.show');
+
     Route::get('dashboard', DashboardController::class)->name('dashboard');
-    Route::get('portal', [PortalController::class, 'home'])->name('portal.home');
+    // The dashboard route always renders the caller's own dashboard (see App\Support\Access).
+    Route::get('portal', [PortalController::class, 'home'])->middleware('area:portal')->name('portal.home');
 });
 
 /*

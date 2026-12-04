@@ -3,12 +3,16 @@
 namespace App\Providers;
 
 use App\Enums\Role;
+use App\Models\CampaignActivity;
 use App\Models\CampaignTeam;
+use App\Models\MobilizationRecord;
 use App\Models\Pu;
 use App\Models\Result;
 use App\Models\User;
 use App\Models\UserProfile;
 use App\Observers\NormalizeLocationObserver;
+use App\Observers\UserSecurityObserver;
+use App\Support\Access;
 use App\Support\Jurisdiction;
 use App\Support\RoleHierarchy;
 use ArrayObject;
@@ -35,6 +39,9 @@ class AccessServiceProvider extends ServiceProvider
     {
         UserProfile::observe(NormalizeLocationObserver::class);
         Result::observe(NormalizeLocationObserver::class);
+        User::observe(UserSecurityObserver::class);
+        CampaignActivity::observe(NormalizeLocationObserver::class);
+        MobilizationRecord::observe(NormalizeLocationObserver::class);
 
         $this->registerManagedUserGates();
         $this->registerAspirantGates();
@@ -51,6 +58,7 @@ class AccessServiceProvider extends ServiceProvider
             'stakeholders'       => ['role' => Role::STAKEHOLDER->value,       'param' => 'stakeholder'],
             'returning-officers' => ['role' => Role::RETURNING_OFFICER->value, 'param' => 'returning_officer'],
             'supervisory-agents' => ['role' => Role::SUPERVISORY_AGENT->value, 'param' => 'supervisory_agent'],
+            'mobilizers'         => ['role' => Role::MOBILIZERS->value,        'param' => 'mobilizer'],
         ];
     }
 
@@ -96,10 +104,13 @@ class AccessServiceProvider extends ServiceProvider
     /** Aspirants are campaign-owned, not geographic. */
     private function registerAspirantGates(): void
     {
-        Gate::define('aspirants:viewAny', fn (User $a) => $a->checkPermissionTo('aspirants.view'));
-        Gate::define('aspirants:manage', fn (User $a) => $a->checkPermissionTo('aspirants.manage'));
-        Gate::define('aspirants:export', fn (User $a) => $a->checkPermissionTo('aspirants.export'));
-        Gate::define('aspirants:view', fn (User $a, User $t) => $a->checkPermissionTo('aspirants.view') || $a->is($t));
+        // Aspirants are campaign-wide: only super admins and state-wide admins manage them.
+        Gate::define('aspirants:viewAny', fn (User $a) => $a->checkPermissionTo('aspirants.view') && Access::isStateWide($a));
+        Gate::define('aspirants:manage', fn (User $a) => $a->checkPermissionTo('aspirants.manage') && Access::isStateWide($a));
+        Gate::define('aspirants:export', fn (User $a) => $a->checkPermissionTo('aspirants.export') && Access::isStateWide($a));
+        // Only real aspirants are exposed, and only to admins with aspirants.view or to the aspirant himself.
+        Gate::define('aspirants:view', fn (User $a, User $t) => $t->hasRole(Role::ASPIRANT->value)
+            && (($a->checkPermissionTo('aspirants.view') && Access::isStateWide($a)) || $a->is($t)));
     }
 
     private function registerBindings(): void
@@ -111,12 +122,26 @@ class AccessServiceProvider extends ServiceProvider
             Route::bind($cfg['param'], fn (string $v) => User::role($cfg['role'])->visibleTo($viewer())->findOrFail($v));
         }
 
-        foreach (['polling_unit', 'campaign_team', 'result', 'team_member'] as $param) {
+        // Aspirant URLs only ever resolve to users who hold the aspirant role.
+        Route::pattern('aspirant', self::UUID);
+        Route::bind('aspirant', fn (string $v) => User::role(Role::ASPIRANT->value)->findOrFail($v));
+
+        foreach (['polling_unit', 'campaign_team', 'result', 'team_member', 'user'] as $param) {
             Route::pattern($param, self::UUID);
         }
 
         Route::bind('polling_unit', fn (string $v) => Pu::visibleTo($viewer())->findOrFail($v));
         Route::bind('campaign_team', fn (string $v) => CampaignTeam::visibleTo($viewer())->findOrFail($v));
         Route::bind('result', fn (string $v) => Result::visibleTo($viewer())->findOrFail($v));
+
+        // Mobilization: managers resolve records / activities in their area only;
+        // a mobilizer resolves only the records he entered himself.
+        Route::pattern('mobilization_record', self::UUID);
+        Route::pattern('my_record', self::UUID);
+        Route::pattern('campaign_activity', self::UUID);
+        Route::pattern('admin', self::UUID);
+        Route::bind('mobilization_record', fn (string $v) => MobilizationRecord::visibleTo($viewer())->findOrFail($v));
+        Route::bind('my_record', fn (string $v) => MobilizationRecord::where('mobilizer_id', $viewer()->id)->findOrFail($v));
+        Route::bind('campaign_activity', fn (string $v) => CampaignActivity::visibleTo($viewer())->findOrFail($v));
     }
 }

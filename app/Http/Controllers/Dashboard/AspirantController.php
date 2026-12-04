@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Dashboard;
 
+use App\Support\PerPage;
 use App\Enums\AspirantOffice;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
@@ -58,7 +59,7 @@ class AspirantController extends Controller
         $this->applyFilters($query, $request);
         $this->applySort($query, $request);
 
-        $aspirants = $query->paginate($request->integer('per_page', 15))
+        $aspirants = $query->paginate(PerPage::from($request, 15))
             ->withQueryString();
 
         return Inertia::render('dashboard/aspirants/Index', [
@@ -174,6 +175,7 @@ class AspirantController extends Controller
 
     public function show(User $aspirant)
     {
+        Gate::authorize('aspirants:view', $aspirant);
         $this->ensureBauchiAspirant($aspirant);
         $aspirant->load(['profile.state', 'aspirant.constituency']);
 

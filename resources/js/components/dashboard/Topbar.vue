@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Link, router, usePage } from '@inertiajs/vue3'
+import UserAvatar from '@/components/ui/UserAvatar.vue'
 import { PanelLeft, Bell, Mail, User, Settings, LogOut } from 'lucide-vue-next'
 
 interface User {
@@ -14,13 +15,10 @@ defineEmits<{ (e: 'toggle-sidebar'): void }>()
 
 const dropdownOpen = ref(false)
 const page = usePage()
+// Field managers' names are set by an admin, so they have no profile page here (only password).
+// Admins edit their own name and photo on the settings page.
 const identityLocked = computed(() => (page.props as any).auth?.roles?.some((r: string) => ['party_agent', 'super_party_agent', 'coordinator', 'supervisory_agent', 'returning_officer', 'stakeholder', 'campaign_team_member'].includes(r)) ?? false)
 const canOpenPortalProfile = computed(() => ((page.props as any).auth?.permissions ?? []).includes('portal.access'))
-
-const initials = computed(() => {
-  const name = props.user?.name ?? 'Admin'
-  return name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()
-})
 
 function toggleDropdown() {
   dropdownOpen.value = !dropdownOpen.value
@@ -95,19 +93,7 @@ function logout() {
         >
           <!-- Avatar -->
           <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-lg overflow-hidden flex-shrink-0 shadow-sm ring-2 ring-gray-100">
-            <img
-              v-if="user?.avatarUrl"
-              :src="user.avatarUrl"
-              :alt="user.name"
-              class="w-full h-full object-cover"
-            />
-            <div
-              v-else
-              class="w-full h-full flex items-center justify-center"
-              style="background: linear-gradient(135deg, var(--brand-avatar-from,#b91c1c), var(--brand-avatar-to,#7f1d1d));"
-            >
-              <span class="text-white text-xs font-black">{{ initials }}</span>
-            </div>
+            <UserAvatar :src="user?.avatarUrl" :alt="user?.name" />
           </div>
 
           <!-- Name + role -->

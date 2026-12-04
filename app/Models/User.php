@@ -120,6 +120,17 @@ class User extends Authenticatable
         return $this->hasOne(SupervisoryAgent::class);
     }
 
+    public function mobilizer(): HasOne
+    {
+        return $this->hasOne(Mobilizer::class);
+    }
+
+    /** Supporters this user brought in as a mobilizer. */
+    public function mobilizationRecords(): HasMany
+    {
+        return $this->hasMany(MobilizationRecord::class, 'mobilizer_id');
+    }
+
     public function campaignTeamMembership(): HasOne
     {
         return $this->hasOne(CampaignTeamMember::class);
@@ -135,6 +146,7 @@ class User extends Authenticatable
         return Attribute::get(fn () => match (true) {
             blank($this->avatar) => null,
             str_starts_with($this->avatar, 'http') => $this->avatar,
+            str_starts_with($this->avatar, 'avatars/') => route('avatars.show', basename($this->avatar), false),
             default => Storage::disk('public')->url($this->avatar),
         });
     }

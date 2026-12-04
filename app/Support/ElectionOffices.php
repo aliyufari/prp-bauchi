@@ -115,6 +115,13 @@ final class ElectionOffices
         return self::registered()[0] ?? AspirantOffice::GOVERNOR;
     }
 
+    public static function labelFor(string $value): string
+    {
+        $office = AspirantOffice::tryFrom($value);
+
+        return $office ? self::label($office) : ucwords(str_replace('_', ' ', $value));
+    }
+
     private static function label(AspirantOffice $office): string
     {
         return match ($office) {

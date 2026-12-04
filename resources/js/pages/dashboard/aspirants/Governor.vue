@@ -1,5 +1,6 @@
 
 <script setup lang="ts">
+import Button from '@/components/ui/Button.vue'
 import { computed, ref } from 'vue'
 import { Head, useForm } from '@inertiajs/vue3'
 import {
@@ -199,15 +200,11 @@ const mission = computed(
           </p>
         </div>
 
-        <button
-          type="button"
-          @click="openEdit"
-          class="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-red-700 px-4 text-xs font-semibold text-white transition hover:bg-red-800 active:bg-red-900 sm:text-sm"
-        >
+        <Button @click="openEdit">
           <Pencil class="h-4 w-4" />
 
           {{ aspirant ? 'Edit Profile' : 'Set Up Profile' }}
-        </button>
+        </Button>
 
       </div>
 

@@ -25,6 +25,7 @@ final class RoleHierarchy
             Role::RETURNING_OFFICER->value => 300,
             Role::STAKEHOLDER->value => 250,
             Role::PARTY_AGENT->value => 200,
+            Role::MOBILIZERS->value => 180,
             Role::ASPIRANT->value => 150,
             Role::CAMPAIGN_TEAM_MEMBER->value => 120,
             Role::MEMBER->value => 100,

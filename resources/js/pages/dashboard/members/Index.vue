@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { downloadFile } from '@/lib/download'
 import Button from '@/components/ui/Button.vue';
 import { useToast } from '@/composables/useToast'
 import Can from '@/components/access/Can.vue';
@@ -60,7 +61,7 @@ function exportReport() {
         sort_by: table.sortBy.value,
         sort_direction: table.sortDirection.value,
     }
-    window.location.href = route('members.export', params)
+    downloadFile(route('members.export', params))
 }
 
 function query() {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Dashboard;
 
+use App\Support\PerPage;
 use App\Enums\Role;
 use App\Enums\StakeholderType;
 use App\Http\Controllers\Controller;
@@ -40,7 +41,7 @@ class StakeholderController extends Controller
         $this->applyFilters($query, $request);
         $this->applySort($query, $request);
 
-        $stakeholders = $query->paginate($request->integer('per_page', 15))->withQueryString();
+        $stakeholders = $query->paginate(PerPage::from($request, 15))->withQueryString();
         $locations = ScopedLocations::options($user);
 
         return Inertia::render('dashboard/stakeholders/Index', [

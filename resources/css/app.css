@@ -196,3 +196,17 @@
     @apply bg-background text-foreground;
   }
 }
+
+/*
+ * Forms inside slide-over panels: each <fieldset> becomes a soft white card with its <legend>
+ * as a small heading, so long forms read as clear sections. Applies to every create/edit panel.
+ */
+.slideover-body form > fieldset {
+    @apply rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5;
+}
+.slideover-body form > fieldset > legend {
+    @apply float-left mb-4 w-full text-[11px] font-bold tracking-wider text-red-700 uppercase;
+}
+.slideover-body form > fieldset > legend + * {
+    clear: both;
+}

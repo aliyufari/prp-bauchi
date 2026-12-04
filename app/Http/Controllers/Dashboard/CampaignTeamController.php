@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Dashboard;
 
+use App\Support\PerPage;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CampaignTeam\StoreCampaignTeamRequest;
@@ -28,7 +29,7 @@ class CampaignTeamController extends Controller
         $this->applyFilters($query, $request);
         $this->applySort($query, $request);
 
-        $teams = $query->paginate($request->integer('per_page', 15))->withQueryString();
+        $teams = $query->paginate(PerPage::from($request, 15))->withQueryString();
         $aspirants = $this->aspirantOptions($user);
 
         return Inertia::render('dashboard/campaign-teams/Index', [

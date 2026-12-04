@@ -3,13 +3,13 @@ import { computed } from 'vue'
 import {
   Users, UserCheck, Briefcase, Handshake, Calendar, BarChart3, TrendingUp, TrendingDown,
   MapPin, FileBarChart, UserX, UserPlus, ShieldCheck, Building2, Vote, ClipboardList,
-  CheckCircle2, Clock, AlertTriangle, AlertCircle, Users2,
+  CheckCircle2, Clock, AlertTriangle, AlertCircle, Users2, Megaphone, Target, Activity, BadgeCheck, CreditCard,
 } from 'lucide-vue-next'
 
 const iconMap: Record<string, any> = {
   Users, UserCheck, Briefcase, Handshake, Calendar, BarChart3,
   MapPin, FileBarChart, UserX, UserPlus, ShieldCheck, Building2, Vote, ClipboardList,
-  CheckCircle2, Clock, AlertTriangle, AlertCircle, Users2,
+  CheckCircle2, Clock, AlertTriangle, AlertCircle, Users2, Megaphone, Target, Activity, BadgeCheck, CreditCard,
 }
 
 const props = defineProps<{
@@ -20,7 +20,12 @@ const props = defineProps<{
   subtitle?: string
   iconBg?: string
   iconColor?: string
+  /** Optional 0–100 progress bar (e.g. pledged against target). */
+  progress?: number | null
+  /** Shown after the value, e.g. "%". */
+  suffix?: string
 }>()
+const progressWidth = computed(() => `${Math.min(100, Math.max(0, Number(props.progress) || 0))}%`)
 
 const iconComponent = computed(() => iconMap[props.icon] ?? Users)
 const cardTone = computed(() => ({
@@ -70,7 +75,7 @@ const growthValue = computed(() => {
     <div class="flex items-end justify-between mt-auto">
       <div class="min-w-0">
         <p class="text-2xl font-black text-gray-900 leading-none truncate">
-          {{ formattedValue }}
+          {{ formattedValue }}<span v-if="suffix" class="text-base text-gray-500">{{ suffix }}</span>
         </p>
         <p v-if="subtitle" class="text-[9px] text-gray-400 mt-0.5 truncate font-medium">
           {{ subtitle }}
@@ -81,6 +86,11 @@ const growthValue = computed(() => {
         :is="iconComponent"
         :class="['w-6 h-6 flex-shrink-0 opacity-25 mb-0.5', iconColor]"
       />
+    </div>
+
+    <!-- ROW 4: optional progress -->
+    <div v-if="progress !== undefined && progress !== null" class="mt-1 h-1 overflow-hidden rounded-full bg-white/80">
+      <div class="h-full rounded-full bg-current transition-all" :class="iconColor" :style="{ width: progressWidth }" />
     </div>
   </div>
 </template>

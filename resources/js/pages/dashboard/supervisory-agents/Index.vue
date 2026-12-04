@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { downloadFile } from '@/lib/download'
 import Button from '@/components/ui/Button.vue';
 import { useToast } from '@/composables/useToast'
 import ActionDropdown from '@/components/tables/ActionDropdown.vue';
@@ -72,7 +73,7 @@ function exportReport() {
         sort_by: table.sortBy.value,
         sort_direction: table.sortDirection.value,
     }
-    window.location.href = route('supervisory-agents.export', params)
+    downloadFile(route('supervisory-agents.export', params))
 }
 
 function query() {

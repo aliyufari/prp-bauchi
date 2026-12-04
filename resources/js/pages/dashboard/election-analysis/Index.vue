@@ -1,307 +1,284 @@
 <script setup lang="ts">
+import StatCard from '@/components/dashboard/StatCard.vue'
+import ChecksPanel from '@/components/results/ChecksPanel.vue'
+import CollationTable from '@/components/results/CollationTable.vue'
+import ElectionsPanel from '@/components/results/ElectionsPanel.vue'
+import LeaderPanel from '@/components/results/LeaderPanel.vue'
+import PartyChart from '@/components/results/PartyChart.vue'
+import ProgressChart from '@/components/results/ProgressChart.vue'
+import ShareCard from '@/components/results/ShareCard.vue'
+import Button from '@/components/ui/Button.vue'
+import Select from '@/components/ui/form/Select.vue'
+import { useToast } from '@/composables/useToast'
 import AppLayout from '@/layouts/AppLayout.vue'
-import { Head, router, useForm } from '@inertiajs/vue3'
-import { BarChart3, FileImage, FileSpreadsheet, FileText, Printer, Trophy } from 'lucide-vue-next'
-import { computed, ref } from 'vue'
+import { LEVEL_LABEL } from '@/lib/parties'
+import type { AreaRef, TallyFlag, TallyReport, TallyRow } from '@/types/analysis'
+import { Head, router } from '@inertiajs/vue3'
+import { CalendarCog, ChevronDown, ChevronRight, Download, FileImage, FileSpreadsheet, FileText, Printer } from 'lucide-vue-next'
+import { computed, nextTick, ref } from 'vue'
 
-interface ElectionOption { id: string; name: string; type: string; type_label: string; date: string | null; is_active: boolean }
-interface OfficeOption { value: string; label: string }
-interface PartyTotal { party: string; votes: number; share: number }
-interface LgaTotal { lga: string; polling_units: number; results: number; counted_results: number; coverage: number; valid_votes: number; leading_party: string | null; leading_votes: number }
-interface ResultRow {
-  id: string; pu: string | null; code: string | null; ward: string | null; lga: string | null
-  status: string | null; party_votes: Record<string, number>; valid_votes: number
-  accredited_voters: number; rejected_votes: number
-}
+interface Election { id: string; name: string; type: string | null; type_label: string | null; date: string | null; is_active: boolean; results: number }
 
 const props = defineProps<{
-  elections: ElectionOption[]
-  electionTypes: OfficeOption[]
-  offices: OfficeOption[]
-  allOffices: OfficeOption[]
-  officeGroups: Record<string, string[]>
-  parties: { value: string; label: string }[]
-  selectedElectionId: string | null
-  selectedOffice: string
-  includePending: boolean
-  summary: {
-    submitted: number; verified: number; pending: number; disputed: number; counted: number
-    polling_units: number; coverage: number; complete: boolean; valid_votes: number
-    accredited_voters: number; rejected_votes: number
-  }
-  partyTotals: PartyTotal[]
-  winner: { label: string; parties: string[]; votes: number; is_final: boolean; status_label: string } | null
-  lgaBreakdown: LgaTotal[]
-  rows: ResultRow[]
+  elections: Election[]
+  electionTypes: { value: string; label: string }[]
+  offices: { value: string; label: string }[]
+  selection: { election_id: string | null; office: string | null; basis: 'received' | 'verified'; area: AreaRef }
+  zones: { id: string; name: string }[]
+  report: TallyReport | null
 }>()
 
-const electionId = ref(props.selectedElectionId ?? '')
-const office = ref(props.selectedOffice)
-const includePending = ref(props.includePending)
-const selectedElection = computed(() => props.elections.find((item) => item.id === electionId.value) ?? null)
-const availableOffices = computed(() => {
-  const allowed = selectedElection.value ? props.officeGroups[selectedElection.value.type] ?? [] : props.allOffices.map((item) => item.value)
-  return props.allOffices.filter((item) => allowed.includes(item.value))
-})
-const reportTitle = computed(() => `${selectedElection.value?.name ?? 'Election'} · ${props.offices.find((item) => item.value === office.value)?.label ?? office.value}`)
+const toast = useToast()
+const r = computed(() => props.report)
+const s = computed(() => props.report?.summary)
 
-function applyFilters() {
-  router.get(route('election-analysis.index'), {
-    election_id: electionId.value || undefined,
-    office: office.value || undefined,
-    include_pending: includePending.value ? 1 : undefined,
-  }, { preserveState: true, preserveScroll: true, replace: true })
-}
-
-function changeElection() {
-  if (!availableOffices.value.some((item) => item.value === office.value)) {
-    office.value = availableOffices.value[0]?.value ?? ''
+/* ------------------------------------------------------------ navigation */
+type Params = { election_id?: string | null; office?: string | null; basis?: string; area_level?: string; area_id?: string }
+function params(over: Params = {}) {
+  const area = props.selection.area
+  const p: Params = {
+    election_id: props.selection.election_id, office: props.selection.office, basis: props.selection.basis,
+    ...(area.level !== 'state' ? { area_level: area.level, area_id: area.id } : {}),
+    ...over,
   }
-  applyFilters()
+  if (p.area_level === 'state') { delete p.area_level; delete p.area_id }
+  if (p.basis === 'received') delete p.basis
+  return p
+}
+function go(over: Params) {
+  router.get(route('election-analysis.index'), params(over), { preserveScroll: true, preserveState: false })
+}
+const goArea = (a: { level: string; id: string }) => go({ area_level: a.level, area_id: a.id })
+
+function openRow(row: TallyRow) {
+  const group = r.value?.meta.group
+  if (group === 'pu') {
+    if (row.result_id) router.get(route('results.index'), { review: row.result_id })
+    else toast.info(`${row.name} has not sent a result yet.`)
+    return
+  }
+  if (group) goArea({ level: group, id: row.id })
+}
+const openFlag = (f: TallyFlag) => router.get(route('results.index'), { review: f.result_id })
+
+const groupTitle = computed(() => ({ lga: 'By LGA', ward: 'By ward', pu: 'By polling unit' })[r.value?.meta.group ?? 'lga'])
+
+/* --------------------------------------------------------------- exports */
+const menu = ref(false)
+const exporting = ref(false)
+const shareCard = ref<InstanceType<typeof ShareCard> | null>(null)
+const showCard = ref(false)
+const fileBase = computed(() => `${r.value?.meta.election.name ?? 'results'} ${r.value?.meta.office_label ?? ''} ${r.value?.meta.area.name ?? ''}`.trim().replace(/[^\w]+/g, '-').toLowerCase())
+
+const preparing = ref<string | null>(null)
+
+/**
+ * Excel and CSV are fetched in the background so the button can say "Preparing…" and a
+ * failure shows a message instead of a page that never finishes loading.
+ */
+async function download(kind: 'excel' | 'csv' | 'print') {
+  menu.value = false
+  const url = route(kind === 'excel' ? 'election-analysis.export.excel' : kind === 'csv' ? 'election-analysis.export' : 'election-analysis.print', params())
+  if (kind === 'print') {
+    window.open(url, '_blank', 'noopener')
+    return
+  }
+  preparing.value = kind === 'excel' ? 'Preparing Excel…' : 'Preparing CSV…'
+  try {
+    const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/octet-stream' } })
+    if (!res.ok) throw new Error(res.status === 403 ? 'You are not allowed to download this.' : `The server answered ${res.status}.`)
+    const name = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? `${fileBase.value}.${kind === 'excel' ? 'xlsx' : 'csv'}`
+    const blob = await res.blob()
+    const href = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = href
+    a.download = decodeURIComponent(name)
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(href), 2000)
+  } catch (e) {
+    toast.error(`Download failed. ${(e as Error).message}`)
+  } finally {
+    preparing.value = null
+  }
 }
 
-const electionForm = useForm({ name: '', type: 'federal', date: '', description: '' })
-function createElection() {
-  electionForm.post(route('election-analysis.elections.store'), {
-    preserveScroll: true,
-    onSuccess: () => electionForm.reset(),
-  })
-}
-function toggleElection(item: ElectionOption) {
-  router.patch(route('election-analysis.elections.toggle', item.id), { is_active: !item.is_active }, { preserveScroll: true })
-}
-
-function printReport() {
-  window.print()
-}
-
-function downloadImage() {
-  const canvas = document.createElement('canvas')
-  const width = 1600
-  const rowHeight = 76
-  const height = 700 + props.partyTotals.length * rowHeight + Math.max(1, props.lgaBreakdown.length) * 54
-  canvas.width = width
-  canvas.height = height
-  const context = canvas.getContext('2d')
-  if (!context) return
-
-  context.fillStyle = '#ffffff'
-  context.fillRect(0, 0, width, height)
-  context.fillStyle = '#111827'
-  context.font = 'bold 48px Arial'
-  context.fillText('Election Result Analysis', 80, 90)
-  context.font = '28px Arial'
-  context.fillStyle = '#4b5563'
-  context.fillText(reportTitle.value, 80, 145)
-  context.font = '22px Arial'
-  context.fillText(`Generated: ${new Date().toLocaleString()}`, 80, 190)
-
-  const cards = [
-    ['Polling units', `${props.summary.submitted} / ${props.summary.polling_units}`],
-    ['Verified', props.summary.verified.toLocaleString()],
-    ['Valid votes', props.summary.valid_votes.toLocaleString()],
-    ['Coverage', `${props.summary.coverage}%`],
-  ]
-  const cardWidth = 345
-  cards.forEach(([label, value], index) => {
-    const x = 80 + index * (cardWidth + 35)
-    context.fillStyle = '#f3f4f6'
-    context.fillRect(x, 225, cardWidth, 115)
-    context.fillStyle = '#6b7280'
-    context.font = '20px Arial'
-    context.fillText(label, x + 22, 265)
-    context.fillStyle = '#111827'
-    context.font = 'bold 34px Arial'
-    context.fillText(value, x + 22, 315)
-  })
-
-  context.fillStyle = '#111827'
-  context.font = 'bold 30px Arial'
-  context.fillText(props.winner ? `${props.winner.status_label}: ${props.winner.label}` : 'No leading party yet', 80, 405)
-  context.font = 'bold 26px Arial'
-  context.fillText('Party performance', 80, 475)
-
-  const maxVotes = Math.max(1, ...props.partyTotals.map((item) => item.votes))
-  props.partyTotals.forEach((item, index) => {
-    const y = 525 + index * rowHeight
-    context.fillStyle = '#111827'
-    context.font = 'bold 22px Arial'
-    context.fillText(item.party, 80, y + 28)
-    context.fillStyle = '#e5e7eb'
-    context.fillRect(260, y, 1000, 30)
-    context.fillStyle = '#b91c1c'
-    context.fillRect(260, y, (item.votes / maxVotes) * 1000, 30)
-    context.fillStyle = '#374151'
-    context.font = '20px Arial'
-    context.fillText(`${item.votes.toLocaleString()} (${item.share}%)`, 1290, y + 25)
-  })
-
-  const lgaStart = 555 + props.partyTotals.length * rowHeight
-  context.fillStyle = '#111827'
-  context.font = 'bold 26px Arial'
-  context.fillText('LGA breakdown', 80, lgaStart)
-  props.lgaBreakdown.forEach((item, index) => {
-    context.fillStyle = '#374151'
-    context.font = '20px Arial'
-    context.fillText(`${item.lga} · ${item.results}/${item.polling_units} results (${item.coverage}%) · ${item.valid_votes.toLocaleString()} valid votes · Leader: ${item.leading_party ?? '—'}`, 80, lgaStart + 48 + index * 45)
-  })
-
-  canvas.toBlob((blob) => {
-    if (!blob) return
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = `election-analysis-${office.value || 'report'}.png`
-    anchor.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }, 'image/png')
+async function downloadImage() {
+  menu.value = false
+  exporting.value = true
+  showCard.value = true
+  try {
+    await nextTick()
+    await new Promise((res) => setTimeout(res, 150))
+    const { toPng } = await import('html-to-image')
+    const el = shareCard.value?.$el as HTMLElement
+    const png = await toPng(el, { pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: true })
+    const a = document.createElement('a')
+    a.href = png
+    a.download = `${fileBase.value}.png`
+    a.click()
+  } catch {
+    toast.error('The image could not be made. Try Print / PDF instead.')
+  } finally {
+    showCard.value = false
+    exporting.value = false
+  }
 }
 
-const exportParams = computed(() => ({ election_id: electionId.value, office: office.value, include_pending: includePending.value ? 1 : undefined }))
-const csvUrl = computed(() => route('election-analysis.export', exportParams.value))
-const excelUrl = computed(() => route('election-analysis.export.excel', exportParams.value))
-const format = (value: number) => value.toLocaleString()
+const electionsOpen = ref(!props.elections.length)
+const MENU_ITEM = 'flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm font-semibold text-gray-700 transition hover:bg-gray-50'
 </script>
 
 <template>
-  <Head title="Election Analysis" />
+  <Head title="Result analysis" />
   <AppLayout>
-    <div class="space-y-6">
-      <div class="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 class="text-xl font-black text-neutral-900">Election Result Analysis</h1>
-          <p class="mt-1 text-sm text-neutral-500">Track verified party performance, result coverage and the current leader.</p>
+    <div class="space-y-5">
+      <!-- Title + actions -->
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+          <h2 class="text-lg font-black text-gray-900 sm:text-xl">Result analysis</h2>
+          <p v-if="r" class="truncate text-sm text-gray-500">{{ r.meta.election.name }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
-          <button type="button" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-neutral-300 bg-white px-3 text-sm font-bold text-neutral-700 hover:bg-neutral-50" :disabled="!selectedElection || !office" @click="printReport"><Printer class="h-4 w-4" /> Download PDF / Print</button>
-          <button type="button" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-neutral-300 bg-white px-3 text-sm font-bold text-neutral-700 hover:bg-neutral-50" :disabled="!selectedElection || !office" @click="downloadImage"><FileImage class="h-4 w-4" /> Export image</button>
-          <a v-if="selectedElection && office" :href="csvUrl" class="inline-flex min-h-10 items-center gap-2 rounded-lg border border-neutral-300 bg-white px-3 text-sm font-bold text-neutral-700 hover:bg-neutral-50"><FileText class="h-4 w-4" /> Export CSV</a>
-          <a v-if="selectedElection && office" :href="excelUrl" class="inline-flex min-h-10 items-center gap-2 rounded-lg bg-green-700 px-3 text-sm font-bold text-white hover:bg-green-800"><FileSpreadsheet class="h-4 w-4" /> Export Excel + Charts</a>
+          <Button variant="neutral" @click="electionsOpen = true"><CalendarCog class="h-4 w-4" />Elections</Button>
+          <div v-if="r" class="relative" v-click-outside="() => (menu = false)">
+            <Button :loading="exporting || !!preparing" @click="menu = !menu"><Download class="h-4 w-4" />{{ preparing ?? 'Download' }}<ChevronDown v-if="!preparing" class="h-4 w-4" /></Button>
+            <div v-if="menu" class="absolute right-0 z-30 mt-2 w-56 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-lg">
+              <button type="button" :class="MENU_ITEM" @click="download('print')"><Printer class="h-4 w-4 text-gray-400" />Print / PDF report</button>
+              <button type="button" :class="MENU_ITEM" @click="downloadImage"><FileImage class="h-4 w-4 text-gray-400" />Image (PNG)</button>
+              <button type="button" :class="MENU_ITEM" @click="download('excel')"><FileSpreadsheet class="h-4 w-4 text-emerald-600" />Excel with charts</button>
+              <button type="button" :class="MENU_ITEM" @click="download('csv')"><FileText class="h-4 w-4 text-gray-400" />CSV (raw data)</button>
+            </div>
+          </div>
         </div>
       </div>
 
-      <section class="no-print rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">
-        <div class="grid gap-3 sm:grid-cols-3">
-          <label class="block text-sm font-semibold text-neutral-700">Election
-            <select v-model="electionId" class="mt-1.5 min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3" @change="changeElection">
-              <option value="">Select election</option>
-              <option v-for="item in elections" :key="item.id" :value="item.id">{{ item.name }} · {{ item.type_label }}{{ item.date ? ` · ${item.date}` : '' }}</option>
-            </select>
-          </label>
-          <label class="block text-sm font-semibold text-neutral-700">Office
-            <select v-model="office" class="mt-1.5 min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3" :disabled="offices.length === 0" @change="applyFilters">
-              <option v-for="item in availableOffices" :key="item.value" :value="item.value">{{ item.label }}</option>
-            </select>
-          </label>
-          <label class="flex min-h-11 items-center gap-2 self-end rounded-lg border border-neutral-200 px-3 text-sm font-semibold text-neutral-700">
-            <input v-model="includePending" type="checkbox" class="h-4 w-4 accent-red-600" @change="applyFilters" /> Include pending results in analysis
-          </label>
+      <!-- Selection -->
+      <section v-if="elections.length" class="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+        <div class="grid items-end gap-3 md:grid-cols-[2fr_1.3fr_auto]">
+          <Select
+            label="Election"
+            :model-value="selection.election_id"
+            :options="elections.map((e) => ({ value: e.id, label: `${e.name}${e.is_active ? '' : ' (closed)'}` }))"
+            @update:model-value="(v) => go({ election_id: String(v), office: null })"
+          />
+          <Select label="Office" :model-value="selection.office" :options="offices" @update:model-value="(v) => go({ office: String(v) })" />
+          <div>
+            <p class="mb-1.5 text-sm font-medium text-gray-600">Count</p>
+            <div class="inline-flex h-10 rounded-lg border border-gray-200 bg-gray-50 p-1">
+              <button
+                v-for="b in [{ v: 'received', l: 'All received' }, { v: 'verified', l: 'Verified only' }]" :key="b.v" type="button"
+                class="rounded-md px-3 text-sm font-semibold transition"
+                :class="selection.basis === b.v ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'"
+                @click="go({ basis: b.v })"
+              >{{ b.l }}</button>
+            </div>
+          </div>
         </div>
-        <p class="mt-2 text-xs text-neutral-500">By default, only verified results are counted. Disputed results are never included.</p>
+
+        <!-- Where we are: state > LGA > ward -->
+        <div v-if="r" class="mt-4 flex flex-wrap items-center gap-1.5 border-t border-gray-100 pt-3 text-sm">
+          <template v-for="(a, i) in r.meta.trail" :key="a.id">
+            <ChevronRight v-if="i" class="h-4 w-4 text-gray-300" />
+            <button
+              type="button" class="rounded-md px-2 py-1 font-bold transition"
+              :class="i === r.meta.trail.length - 1 ? 'bg-red-50 text-red-800' : 'text-gray-600 hover:bg-gray-100'"
+              @click="goArea(a)"
+            ><span class="mr-1 font-medium text-gray-400">{{ LEVEL_LABEL[a.level] }}</span>{{ a.name }}</button>
+          </template>
+          <template v-if="r.meta.area.level === 'state' && zones.length">
+            <span class="mx-2 hidden h-5 w-px bg-gray-200 sm:block" />
+            <span class="text-xs text-gray-400">Senatorial district:</span>
+            <button
+              v-for="z in zones" :key="z.id" type="button"
+              class="rounded-full border border-gray-200 px-2.5 py-0.5 text-xs font-semibold text-gray-600 hover:border-red-300 hover:text-red-700"
+              @click="goArea({ level: 'zone', id: z.id })"
+            >{{ z.name }}</button>
+          </template>
+        </div>
       </section>
 
-      <details class="no-print rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm" :open="!elections.length">
-        <summary class="cursor-pointer font-black text-neutral-900">{{ elections.length ? 'Create another election' : 'Create an election' }}</summary>
-        <p class="mt-1 text-sm text-neutral-500">Create a federal, state or local-government election group. Each group only accepts its corresponding offices.</p>
-        <form class="mt-4 grid gap-3 sm:grid-cols-2" @submit.prevent="createElection">
-          <label class="text-sm font-semibold">Election name
-            <input v-model="electionForm.name" required maxlength="160" class="mt-1.5 min-h-11 w-full rounded-lg border border-neutral-300 px-3" placeholder="e.g. 2027 Governorship Election" />
-            <span v-if="electionForm.errors.name" class="mt-1 block text-xs text-red-600">{{ electionForm.errors.name }}</span>
-          </label>
-          <label class="text-sm font-semibold">Election category
-            <select v-model="electionForm.type" required class="mt-1.5 min-h-11 w-full rounded-lg border border-neutral-300 bg-white px-3">
-              <option v-for="item in electionTypes" :key="item.value" :value="item.value">{{ item.label }}</option>
-            </select>
-            <span v-if="electionForm.errors.type" class="mt-1 block text-xs text-red-600">{{ electionForm.errors.type }}</span>
-          </label>
-          <label class="text-sm font-semibold">Election date (if announced)
-            <input v-model="electionForm.date" type="date" class="mt-1.5 min-h-11 w-full rounded-lg border border-neutral-300 px-3" />
-            <span v-if="electionForm.errors.date" class="mt-1 block text-xs text-red-600">{{ electionForm.errors.date }}</span>
-          </label>
-          <label class="text-sm font-semibold sm:col-span-2">Description (optional)
-            <textarea v-model="electionForm.description" rows="2" class="mt-1.5 w-full rounded-lg border border-neutral-300 px-3 py-2" placeholder="Election details" />
-          </label>
-          <button type="submit" :disabled="electionForm.processing" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-red-600 px-4 text-sm font-bold text-white disabled:opacity-50 sm:col-span-2">{{ electionForm.processing ? 'Creating…' : 'Create election' }}</button>
-        </form>
-      </details>
-
-      <template v-if="selectedElection && office">
-        <div id="analysis-report" class="print-report space-y-6 rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-6">
-          <div class="flex flex-col gap-2 border-b border-neutral-100 pb-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-700"><BarChart3 class="h-4 w-4" /> Official result analysis</div>
-              <p class="text-[11px] font-black tracking-[0.2em] text-neutral-500">BAUCHI STATE · ELECTION MONITORING</p>
-              <h2 class="mt-1 text-xl font-black text-neutral-900">{{ reportTitle }}</h2>
-              <p class="mt-1 text-xs text-neutral-500">{{ selectedElection.type_label }} · Election date: {{ selectedElection.date ?? 'Not specified' }} · Generated {{ new Date().toLocaleDateString() }}</p>
+      <template v-if="r && s">
+        <!-- Status -->
+        <div class="flex flex-col gap-2 rounded-2xl border p-4 sm:flex-row sm:items-center sm:gap-5" :class="s.complete ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50/70'">
+          <span class="w-fit rounded-full px-3 py-1 text-xs font-black tracking-wider" :class="s.complete ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white'">{{ s.complete ? 'FINAL' : 'PROVISIONAL' }}</span>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-baseline justify-between gap-3 text-sm">
+              <p class="font-semibold text-gray-800">{{ s.counted.toLocaleString() }} of {{ s.pus_total.toLocaleString() }} polling units counted · {{ s.reported_pct }}%</p>
+              <p class="hidden text-xs text-gray-500 sm:block">{{ s.verified.toLocaleString() }} verified · {{ s.pending.toLocaleString() }} pending · {{ s.disputed.toLocaleString() }} disputed</p>
             </div>
-            <span class="w-fit rounded-full px-3 py-1 text-xs font-bold" :class="summary.complete ? 'bg-green-50 text-green-700' : 'bg-amber-50 text-amber-800'">{{ summary.complete ? 'All polling units verified' : 'Provisional analysis' }}</span>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <div class="rounded-xl bg-neutral-50 p-4"><p class="text-xs font-semibold text-neutral-500">Results submitted</p><p class="mt-1 text-2xl font-black tabular-nums">{{ format(summary.submitted) }} <span class="text-sm font-semibold text-neutral-400">/ {{ format(summary.polling_units) }}</span></p></div>
-            <div class="rounded-xl bg-neutral-50 p-4"><p class="text-xs font-semibold text-neutral-500">Verified results</p><p class="mt-1 text-2xl font-black tabular-nums">{{ format(summary.verified) }}</p><p class="text-xs text-neutral-500">{{ summary.pending }} pending · {{ summary.disputed }} disputed</p></div>
-            <div class="rounded-xl bg-neutral-50 p-4"><p class="text-xs font-semibold text-neutral-500">Valid votes counted</p><p class="mt-1 text-2xl font-black tabular-nums">{{ format(summary.valid_votes) }}</p></div>
-            <div class="rounded-xl bg-neutral-50 p-4"><p class="text-xs font-semibold text-neutral-500">Result coverage</p><p class="mt-1 text-2xl font-black tabular-nums">{{ summary.coverage }}%</p><div class="mt-2 h-2 overflow-hidden rounded-full bg-neutral-200"><div class="h-full rounded-full bg-red-600" :style="{ width: `${summary.coverage}%` }" /></div></div>
-          </div>
-          <p class="text-xs text-neutral-500">Accredited voters: {{ format(summary.accredited_voters) }} · Rejected votes: {{ format(summary.rejected_votes) }} · Results included in totals: {{ summary.counted }}</p>
-
-          <div v-if="winner" class="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
-            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-amber-700"><Trophy class="h-5 w-5" /></div>
-            <div class="min-w-0"><p class="text-xs font-bold uppercase tracking-wider text-amber-800">{{ winner.status_label }}</p><p class="text-lg font-black text-neutral-900">{{ winner.label }}</p><p class="text-sm text-neutral-600">{{ format(winner.votes) }} votes{{ winner.is_final ? ' · Final result' : ' · Based on results received so far' }}</p></div>
-          </div>
-          <div v-else class="rounded-xl bg-neutral-50 p-4 text-sm text-neutral-600">No party votes have been recorded for this election and office yet.</div>
-
-          <section>
-            <div class="mb-3 flex items-center justify-between"><h3 class="font-black text-neutral-900">Party performance</h3><span class="text-xs text-neutral-500">Share of counted valid votes</span></div>
-            <div v-if="partyTotals.length" class="space-y-3">
-              <div v-for="item in partyTotals" :key="item.party" class="grid grid-cols-[55px_1fr_auto] items-center gap-3 text-sm">
-                <span class="font-black text-neutral-800">{{ item.party }}</span>
-                <div class="h-3 overflow-hidden rounded-full bg-neutral-100"><div class="h-full rounded-full bg-red-600" :style="{ width: `${item.share}%`, minWidth: item.votes > 0 ? '2px' : '0' }" /></div>
-                <span class="w-28 text-right font-bold tabular-nums text-neutral-800">{{ format(item.votes) }} <span class="font-normal text-neutral-500">({{ item.share }}%)</span></span>
-              </div>
+            <div class="mt-2 flex h-2 overflow-hidden rounded-full bg-white">
+              <div class="bg-emerald-600" :style="{ width: `${(s.verified / Math.max(1, s.pus_total)) * 100}%` }" title="Verified" />
+              <div class="bg-amber-400" :style="{ width: `${(s.pending / Math.max(1, s.pus_total)) * 100}%` }" title="Pending" />
+              <div class="bg-red-500" :style="{ width: `${(s.disputed / Math.max(1, s.pus_total)) * 100}%` }" title="Disputed" />
             </div>
-          </section>
-
-          <section v-if="lgaBreakdown.length">
-            <h3 class="mb-3 font-black text-neutral-900">LGA performance</h3>
-            <div class="overflow-x-auto"><table class="w-full min-w-[520px] text-left text-sm"><thead><tr class="border-b border-neutral-200 text-xs uppercase text-neutral-500"><th class="py-2 pr-3">LGA</th><th class="py-2 pr-3">Submitted / PUs</th><th class="py-2 pr-3">Progress</th><th class="py-2 pr-3">Verified counted</th><th class="py-2 pr-3">Valid votes</th><th class="py-2">Leading party</th></tr></thead><tbody><tr v-for="item in lgaBreakdown" :key="item.lga" class="border-b border-neutral-100"><td class="py-2.5 pr-3 font-semibold">{{ item.lga }}</td><td class="py-2.5 pr-3 tabular-nums">{{ item.results }} / {{ item.polling_units }}</td><td class="py-2.5 pr-3">{{ item.coverage }}%</td><td class="py-2.5 pr-3 tabular-nums">{{ item.counted_results }}</td><td class="py-2.5 pr-3 tabular-nums">{{ format(item.valid_votes) }}</td><td class="py-2.5 font-bold">{{ item.leading_party ?? '—' }} <span class="font-normal text-neutral-500">{{ item.leading_votes ? `(${format(item.leading_votes)})` : '' }}</span></td></tr></tbody></table></div>
-          </section>
-
-          <section>
-            <h3 class="mb-3 font-black text-neutral-900">Polling-unit submissions</h3>
-            <div v-if="rows.length" class="overflow-x-auto"><table class="w-full min-w-[650px] text-left text-sm"><thead><tr class="border-b border-neutral-200 text-xs uppercase text-neutral-500"><th class="py-2 pr-3">Polling unit</th><th class="py-2 pr-3">Ward / LGA</th><th class="py-2 pr-3">Status</th><th class="py-2 pr-3">Valid votes</th><th class="py-2">Accredited</th></tr></thead><tbody><tr v-for="row in rows" :key="row.id" class="border-b border-neutral-100"><td class="py-2.5 pr-3"><p class="font-semibold">{{ row.pu ?? '—' }}</p><p class="text-xs text-neutral-500">{{ row.code ?? '' }}</p></td><td class="py-2.5 pr-3">{{ row.ward ?? '—' }}<p class="text-xs text-neutral-500">{{ row.lga ?? '' }}</p></td><td class="py-2.5 pr-3"><span class="rounded-full px-2 py-1 text-xs font-bold" :class="row.status === 'verified' ? 'bg-green-50 text-green-700' : row.status === 'disputed' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'">{{ row.status ?? 'Unknown' }}</span></td><td class="py-2.5 pr-3 tabular-nums">{{ format(row.valid_votes) }}</td><td class="py-2.5 tabular-nums">{{ format(row.accredited_voters) }}</td></tr></tbody></table></div>
-            <p v-else class="rounded-lg bg-neutral-50 p-4 text-sm text-neutral-500">No polling-unit results have been submitted for this selection.</p>
-          </section>
-          <p class="border-t border-neutral-100 pt-3 text-xs text-neutral-500">Analysis is based on {{ includePending ? 'verified and pending' : 'verified' }} submissions only. Disputed results are excluded. A leading party is not declared the winner until every polling unit has a verified result.</p>
+          </div>
         </div>
+
+        <!-- Headline -->
+        <div class="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          <StatCard :value="s.registered_total" label="Registered voters" icon="Users" icon-bg="bg-neutral-50" icon-color="text-sky-700" />
+          <StatCard :value="s.accredited" label="Accredited" icon="UserCheck" icon-bg="bg-gray-100" icon-color="text-violet-700" :subtitle="`in ${s.counted.toLocaleString()} counted units`" />
+          <StatCard :value="s.turnout" suffix="%" label="Turnout" icon="Activity" icon-bg="bg-neutral-100" icon-color="text-blue-700" :progress="s.turnout" />
+          <StatCard :value="s.valid" label="Valid votes" icon="Vote" icon-bg="bg-red-100" icon-color="text-red-700" :subtitle="`${s.rejected.toLocaleString()} rejected (${s.rejected_pct}%)`" />
+          <StatCard :value="s.flags" label="Serious checks" icon="AlertTriangle" icon-bg="bg-amber-100" icon-color="text-amber-700" :subtitle="`${s.warnings.toLocaleString()} smaller warnings`" />
+        </div>
+
+        <!-- Leader + parties -->
+        <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+          <LeaderPanel :report="r" />
+          <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-gray-900">Votes by party</h3>
+              <span class="text-xs text-gray-500">{{ r.meta.office_label }} · {{ r.meta.basis === 'verified' ? 'verified only' : 'all received' }}</span>
+            </div>
+            <div v-if="r.parties.length" class="mt-3" :style="{ height: `${Math.max(220, Math.min(10, r.parties.length) * 38)}px` }">
+              <PartyChart :parties="r.parties" :ours="r.meta.our_party" />
+            </div>
+            <p v-else class="py-16 text-center text-sm text-gray-400">No votes counted yet.</p>
+          </div>
+        </div>
+
+        <!-- Collation -->
+        <section v-if="r.meta.group" class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-gray-900">{{ groupTitle }} <span class="font-normal text-gray-400">· {{ r.rows.length }}</span></h3>
+            <p class="text-xs text-gray-500">{{ r.meta.group === 'pu' ? 'Click a polling unit to review its result' : 'Click a row to go one level down' }}</p>
+          </div>
+          <CollationTable :rows="r.rows" :group="r.meta.group" :ours="r.meta.our_party" :ranked="r.parties.map((p) => p.party)" @open="openRow" />
+        </section>
+
+        <!-- Progress + checks -->
+        <div class="grid gap-4 lg:grid-cols-2">
+          <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
+            <h3 class="text-sm font-bold text-gray-900">Results coming in</h3>
+            <div class="mt-3 h-64"><ProgressChart :timeline="r.timeline" :total="s.pus_total" /></div>
+          </div>
+          <ChecksPanel :flags="r.flags" :counts="r.flag_counts" @open="openFlag" />
+        </div>
+
+        <p class="text-xs text-gray-500">
+          {{ r.meta.basis_label }}. Registered voters come from the polling-unit register. Turnout = accredited ÷ registered in counted units.
+          A party is shown as the winner only when every polling unit has a verified result.
+        </p>
       </template>
 
-      <section v-if="elections.length" class="no-print rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm">
-        <h2 class="mb-3 font-black text-neutral-900">Election administration</h2>
-        <div class="divide-y divide-neutral-100">
-          <div v-for="item in elections" :key="item.id" class="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div><p class="font-semibold text-neutral-900">{{ item.name }}</p><p class="text-xs text-neutral-500">{{ item.date ?? 'No date' }} · {{ item.is_active ? 'Accepting submissions' : 'Closed' }}</p></div>
-            <button type="button" class="min-h-9 rounded-lg border border-neutral-300 px-3 text-xs font-bold hover:bg-neutral-50" @click="toggleElection(item)">{{ item.is_active ? 'Close submissions' : 'Activate election' }}</button>
-          </div>
-        </div>
-      </section>
+      <div v-else-if="elections.length" class="rounded-2xl border border-dashed border-gray-300 bg-white p-10 text-center text-sm text-gray-500">
+        Pick an election and an office to see the analysis.
+      </div>
+      <div v-else class="rounded-2xl border border-dashed border-gray-300 bg-white p-10 text-center">
+        <p class="font-bold text-gray-900">No election yet</p>
+        <p class="mt-1 text-sm text-gray-500">Create one so agents can send results.</p>
+        <Button class="mt-4" @click="electionsOpen = true">Create election</Button>
+      </div>
+    </div>
+
+    <ElectionsPanel :open="electionsOpen" :elections="elections" :types="electionTypes" @close="electionsOpen = false" />
+
+    <!-- Off-screen card used for the PNG download -->
+    <div v-if="showCard && r" class="pointer-events-none fixed top-0 -left-[3000px]" aria-hidden="true">
+      <ShareCard ref="shareCard" :report="r" />
     </div>
   </AppLayout>
 </template>
-
-<style>
-@media print {
-  body, #app, #app .h-dvh, #app [scroll-region], #app main { height: auto !important; min-height: 0 !important; overflow: visible !important; background: #fff !important; }
-  body * { visibility: hidden !important; }
-  #analysis-report, #analysis-report * { visibility: visible !important; }
-  .no-print { display: none !important; }
-  #analysis-report { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; overflow: visible !important; color: #111827 !important; }
-  #analysis-report * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-  #analysis-report section { break-inside: avoid; }
-  #analysis-report table { width: 100% !important; border-collapse: collapse !important; font-size: 9pt !important; }
-  #analysis-report thead { display: table-header-group; }
-  #analysis-report tr { break-inside: avoid; }
-  #analysis-report h2, #analysis-report h3 { break-after: avoid; }
-  @page { size: A4 portrait; margin: 13mm 12mm; }
-}
-</style>

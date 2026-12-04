@@ -12,7 +12,7 @@ class ZoneSeeder extends Seeder
 
     public function run(): void
     {
-        $state = State::where('name', 'Bauchi')->firstOrFail();
+        $state = State::findOrFail(\App\Support\LocationChain::operatingStateId());
 
         foreach (self::ZONES as $name) {
             Zone::firstOrCreate(['state_id' => $state->id, 'name' => $name]);

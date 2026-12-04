@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Support\ElectionOffices;
+use App\Support\ResultTally;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -14,16 +16,19 @@ class ResultResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $partyVotes = $this->party_votes ?? [];
-        $leadingParty = null;
-        $leadingVotes = 0;
+        $partyVotes = array_filter(array_map('intval', $this->party_votes ?? []));
+        arsort($partyVotes);
+        $lead = ResultTally::leaderOf($partyVotes);
+        $leadingParty = $lead['tie'] ? 'TIE' : $lead['party'];
+        $leadingVotes = $lead['votes'];
 
-        foreach ($partyVotes as $party => $votes) {
-            if ($votes > $leadingVotes) {
-                $leadingVotes = $votes;
-                $leadingParty = $party;
-            }
-        }
+        // Registered voters come from the polling-unit register, as in the analysis.
+        $registered = (int) ($this->pu?->registered_voters ?: $this->registered_voters);
+        $sheets = $this->relationLoaded('pu') && $this->pu?->relationLoaded('submissions')
+            ? count($this->pu->submissions->firstWhere('office', $this->office)?->sheets ?? [])
+            : null;
+        $checks = ResultTally::checks($registered, (int) $this->accredited_voters, (int) $this->total_valid_votes, (int) $this->rejected_votes,
+            (string) $this->status?->value, $sheets === null || $sheets > 0 || (bool) $this->result_sheet_url);
 
         $user = $request->user();
 
@@ -40,10 +45,12 @@ class ResultResource extends JsonResource
             'state' => $this->state?->name,
 
             'office' => $this->office?->value,
-            'office_label' => $this->office ? ucwords(str_replace('_', ' ', strtolower($this->office->value))) : null,
+            'office_label' => $this->office ? ElectionOffices::labelFor($this->office->value) : null,
             'date' => $this->date?->toDateString(),
 
-            'registered_voters' => $this->registered_voters,
+            'registered_voters' => $registered,
+            'turnout' => ResultTally::pct((int) $this->accredited_voters, $registered),
+            'checks' => array_values(array_diff($checks, ['disputed'])),
             'accredited_voters' => $this->accredited_voters,
             'rejected_votes' => $this->rejected_votes,
             'party_votes' => $partyVotes,

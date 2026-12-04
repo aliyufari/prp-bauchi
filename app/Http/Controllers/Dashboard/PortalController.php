@@ -62,6 +62,10 @@ class PortalController extends Controller
             'offices' => $this->officeOptions(),
             'taskAccess' => $user->checkPermissionTo('pu-tasks.manage'),
             'jurisdictionLevel' => Jurisdiction::for($user)->level,
+            // Mobilizers: quota progress on the home page.
+            'mobilization' => $user->checkPermissionTo('mobilization.record')
+                ? MobilizerPortalController::summary($user)
+                : null,
         ]);
     }
 

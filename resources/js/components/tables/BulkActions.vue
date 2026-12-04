@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Button from '@/components/ui/Button.vue'
 import { X } from 'lucide-vue-next'
 
 interface BulkAction {
@@ -12,12 +13,8 @@ interface Props {
   actions?: BulkAction[]
 }
 withDefaults(defineProps<Props>(), {
-  actions: () => [
-    { key: 'export', label: 'Export selected' },
-    { key: 'assign', label: 'Assign agent' },
-    { key: 'suspend', label: 'Suspend', danger: true },
-    { key: 'delete', label: 'Delete', danger: true },
-  ],
+  // Only what every list actually handles. Pages with more bulk actions pass their own.
+  actions: () => [{ key: 'delete', label: 'Delete', danger: true }],
 })
 
 const emit = defineEmits<{ clear: []; action: [key: string] }>()
@@ -49,20 +46,13 @@ const emit = defineEmits<{ clear: []; action: [key: string] }>()
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <button
+        <Button
           v-for="action in actions"
           :key="action.key"
-          type="button"
+          size="sm"
+          :variant="action.danger ? 'danger' : 'neutral'"
           @click="emit('action', action.key)"
-          class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
-          :class="
-            action.danger
-              ? 'bg-white text-red-600 hover:bg-red-50'
-              : 'bg-white text-red-800 hover:bg-red-100'
-          "
-        >
-          {{ action.label }}
-        </button>
+        >{{ action.label }}</Button>
       </div>
     </div>
   </Transition>

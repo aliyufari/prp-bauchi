@@ -2,80 +2,92 @@
 
 namespace App\Http\Controllers\Dashboard;
 
-use App\Enums\Role;
 use App\Exports\FormattedArrayExport;
 use App\Http\Controllers\Controller;
-use App\Models\User;
-use App\Models\Pu;
-use App\Models\Result;
-use App\Enums\ResultStatus;
-use App\Support\AspirantScope;
-use App\Support\LocationChain;
-use App\Support\ScopedLocations;
+use App\Support\Access;
+use App\Support\Area;
+use App\Support\ElectionOffices;
+use App\Support\SituationReport;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 
+/**
+ * Downloads the dashboard the user is looking at, as Excel. The area is the user's own
+ * (admin: state, or the LGA / ward picked in the filters; coordinator: his jurisdiction;
+ * aspirant: his constituency), never one chosen freely in the URL.
+ */
 class DashboardReportController extends Controller
 {
     public function __invoke(Request $request)
     {
-        Gate::authorize('dashboard.view');
-        $filters = $request->validate(['lga' => ['nullable', 'uuid'], 'ward' => ['nullable', 'uuid']]);
-        $stateId = LocationChain::bauchiStateId();
-        abort_unless($stateId, 503, config('location.operating_state', 'Bauchi').' State locations have not been seeded.');
-        $lgaId = $filters['lga'] ?? null;
-        $wardId = $filters['ward'] ?? null;
+        $user = $request->user();
+        $kind = Access::dashboardFor($user);
+        abort_unless(in_array($kind, [Access::ADMIN, Access::SCOPED, Access::ASPIRANT], true), 403);
 
-        abort_unless(!$lgaId || DB::table('lgas')->where('id', $lgaId)->whereIn('zone_id', LocationChain::within('zone', 'state', $stateId))->exists(), 404);
-        abort_unless(!$wardId || DB::table('wards')->where('id', $wardId)->whereIn('lga_id', LocationChain::within('lga', 'state', $stateId))->when($lgaId, fn ($q) => $q->where('lga_id', $lgaId))->exists(), 404);
+        $area = Area::forUser($user);
+        abort_unless($area, 403, 'No area has been assigned to your account yet.');
 
-        $viewer = $request->user();
-        $isAspirant = AspirantScope::is($viewer);
-
-        // Aspirants report on their own people; polling units and results are state facts they may see in full.
-        $people = fn (Role $role) => ($isAspirant
-            ? User::role($role->value)->whereIn('users.id', AspirantScope::peopleIds($viewer))
-            : User::role($role->value)->visibleTo($viewer))
-            ->when($lgaId, fn ($q) => $q->whereHas('profile', fn ($p) => $p->where('lga_id', $lgaId)))
-            ->when($wardId, fn ($q) => $q->whereHas('profile', fn ($p) => $p->where('ward_id', $wardId)));
-        $pollingUnits = fn () => ($isAspirant ? Pu::query() : Pu::visibleTo($viewer))
-            ->when($lgaId, fn ($q) => $q->whereHas('ward', fn ($w) => $w->where('lga_id', $lgaId)))
-            ->when($wardId, fn ($q) => $q->where('ward_id', $wardId));
-        $results = fn () => ($isAspirant ? Result::query() : Result::query()->visibleTo($viewer))
-            ->when($lgaId, fn ($q) => $q->where('results.lga_id', $lgaId))
-            ->when($wardId, fn ($q) => $q->where('results.ward_id', $wardId));
-
-        $rows = [
-            ['Dashboard summary', 'Total members', $people(Role::MEMBER)->count()],
-            ['Dashboard summary', 'Party agents', $people(Role::PARTY_AGENT)->count()],
-            ['Dashboard summary', 'Coordinators', $people(Role::COORDINATOR)->count()],
-            ['Dashboard summary', 'Stakeholders', $people(Role::STAKEHOLDER)->count()],
-            ['Dashboard summary', 'LGAs covered', DB::table('user_profiles')->whereIn('user_id', $people(Role::MEMBER)->select('users.id'))->whereNotNull('lga_id')->distinct()->count('lga_id')],
-            ['Dashboard summary', 'Polling units', $pollingUnits()->count()],
-            ['Dashboard summary', 'Registered voters', (int) $pollingUnits()->sum('pus.registered_voters')],
-            ['Results', 'Total results', $results()->count()],
-            ['Results', 'Verified results', $results()->where('results.status', ResultStatus::VERIFIED->value)->count()],
-            ['Results', 'Pending results', $results()->where('results.status', ResultStatus::PENDING->value)->count()],
-            ['Results', 'Disputed results', $results()->where('results.status', ResultStatus::DISPUTED->value)->count()],
-        ];
-
-        $byLga = DB::table('user_profiles as p')->join('lgas as l', 'l.id', '=', 'p.lga_id')
-            ->whereIn('p.user_id', $people(Role::MEMBER)->select('users.id'))
-            ->when($lgaId, fn ($q) => $q->where('p.lga_id', $lgaId))
-            ->when($wardId, fn ($q) => $q->where('p.ward_id', $wardId))
-            ->groupBy('l.name')->orderBy('l.name')->selectRaw('l.name as name, count(*) as total')->get();
-
-        foreach ($byLga as $item) {
-            $rows[] = ['Membership by LGA', $item->name, (int) $item->total];
+        // Only admins may narrow the report with filters, and only inside their own area.
+        if ($kind === Access::ADMIN) {
+            $f = $request->validate(['lga' => ['nullable', 'uuid'], 'ward' => ['nullable', 'uuid']]);
+            $area = Area::narrowedFor($user, $f['lga'] ?? null, $f['ward'] ?? null);
         }
 
-        $filterNames = ScopedLocations::options($request->user());
-        $selectedLga = $lgaId ? $filterNames['lgas']->firstWhere('id', $lgaId)?->name : 'All LGAs';
-        $selectedWard = $wardId ? $filterNames['wards']->firstWhere('id', $wardId)?->name : 'All wards';
-        array_unshift($rows, ['Applied filters', 'LGA', $selectedLga], ['Applied filters', 'Ward', $selectedWard]);
+        $office = $kind === Access::ASPIRANT
+            ? $user->aspirant?->office?->value
+            : ElectionOffices::default()->value;
 
-        return Excel::download(new FormattedArrayExport(['Report section', 'Metric', 'Value'], $rows, 'Dashboard Report'), 'bauchi-dashboard-report.xlsx');
+        $r = SituationReport::build($area, $office);
+        $k = $r['kpis'];
+
+        $rows = [
+            ['Area', ucfirst($area->level), $area->name()],
+            ['Area', 'Generated', now()->format('j M Y, g:i a')],
+            ['Voters', 'Registered voters', $k['registered']],
+            ['Voters', 'Polling units', $k['pollingUnits']],
+            ['Mobilization', 'Pledge target', $k['target']],
+            ['Mobilization', 'Pledged', $k['pledged']],
+            ['Mobilization', 'Pledged this week', $k['pledgedThisWeek']],
+            ['Mobilization', '% of target', $k['pledgedPct'].'%'],
+            ['Mobilization', 'Verified', $k['verified']],
+            ['Mobilization', 'Waiting for verification', $k['pendingVerification']],
+            ['Mobilization', 'With PVC', $k['withPvc']],
+            ['Mobilizers', 'Total', $k['mobilizers']['total']],
+            ['Mobilizers', 'Active', $k['mobilizers']['active']],
+            ['Mobilizers', 'Inactive', $k['mobilizers']['inactive']],
+            ['People', 'Members', $k['members']],
+            ['People', 'Party agents', $k['partyAgents']],
+            ['People', 'Coordinators', $k['coordinators']],
+            ['Coverage', 'Polling units with an agent', $k['puWithAgents'].' ('.$k['agentCoveragePct'].'%)'],
+            ['Activities', 'Planned (upcoming)', $k['activitiesPlanned']],
+            ['Activities', 'Held in the last 30 days', $k['activitiesHeldLast30']],
+            ['Results', 'Office', $office ? ElectionOffices::labelFor($office) : 'All'],
+            ['Results', 'Polling units reported', $r['results']['reportedPus']],
+            ['Results', 'Our votes ('.$r['results']['ourParty'].')', $r['results']['ourVotes']],
+            ['Results', 'Our share', $r['results']['ourShare'].'%'],
+            ['Results', 'Leading party', $r['results']['leader'] ?? '—'],
+        ];
+
+        foreach ($r['attention'] as $item) {
+            $rows[] = ['Needs attention', $item['title'], $item['detail']];
+        }
+
+        $level = $r['breakdown']['level'];
+        foreach ($r['breakdown']['rows'] as $row) {
+            $rows[] = [
+                'By '.($level === 'lga' ? 'LGA' : $level),
+                $row['name'],
+                sprintf(
+                    '%s registered · %s target · %s pledged (%s%%) · %s mobilizers · %s agents · %s our votes',
+                    number_format($row['registered']), number_format($row['target']), number_format($row['pledged']),
+                    $row['pledgedPct'], $row['mobilizers'], $row['agents'], number_format($row['ourVotes']),
+                ),
+            ];
+        }
+
+        $name = 'situation-report-'.Str::slug((string) $area->name()).'.xlsx';
+
+        return Excel::download(new FormattedArrayExport(['Section', 'Metric', 'Value'], $rows, 'Situation Report'), $name);
     }
 }

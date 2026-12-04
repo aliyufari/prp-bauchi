@@ -88,7 +88,7 @@ watch(
               </div>
 
               <!-- Body -->
-              <div class="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+              <div class="slideover-body flex-1 overflow-y-auto bg-gray-50/40 px-4 py-4 sm:px-6 sm:py-5">
                 <slot />
               </div>
 

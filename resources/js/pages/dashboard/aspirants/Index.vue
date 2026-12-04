@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { downloadFile } from '@/lib/download'
 import Button from '@/components/ui/Button.vue';
 import { useToast } from '@/composables/useToast'
 import { usePermissions } from '@/composables/usePermissions'
@@ -59,7 +60,7 @@ function exportReport() {
         sort_by: table.sortBy.value,
         sort_direction: table.sortDirection.value,
     }
-    window.location.href = route('aspirants.export', params)
+    downloadFile(route('aspirants.export', params))
 }
 
 function query() {

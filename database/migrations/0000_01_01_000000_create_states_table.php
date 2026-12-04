@@ -62,6 +62,7 @@ return new class extends Migration
                 ->cascadeOnDelete();
             $table->string('address')->nullable();
             $table->unsignedInteger('registered_voters')->default(0);
+            $table->unsignedInteger('mobilization_target')->nullable();
             $table->unique(['code', 'ward_id']);
             $table->timestamps();
         });

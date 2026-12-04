@@ -8,7 +8,7 @@ import {
   AriaComponent
 } from 'echarts/components'
 
-import { CanvasRenderer } from 'echarts/renderers'
+import { CanvasRenderer, SVGRenderer } from 'echarts/renderers'
 
 echarts.use([
   BarChart,
@@ -18,7 +18,8 @@ echarts.use([
   TooltipComponent,
   LegendComponent,
   AriaComponent,
-  CanvasRenderer
+  CanvasRenderer,
+  SVGRenderer, // crisp charts in print and in downloaded images
 ])
 
 export default echarts

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Dashboard;
 
+use App\Support\PerPage;
 use App\Enums\EducationStatus;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
@@ -41,7 +42,7 @@ class MemberController extends Controller
         $this->applyFilters($query, $request);
         $this->applySort($query, $request);
 
-        $members = $query->paginate($request->integer('per_page', 15))->withQueryString();
+        $members = $query->paginate(PerPage::from($request, 15))->withQueryString();
         $locations = ScopedLocations::options($user);
 
         return Inertia::render('dashboard/members/Index', [

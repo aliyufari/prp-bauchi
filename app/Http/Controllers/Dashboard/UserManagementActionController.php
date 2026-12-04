@@ -14,7 +14,7 @@ class UserManagementActionController extends Controller
         'party-agents' => Role::PARTY_AGENT, 'coordinators' => Role::COORDINATOR,
         'stakeholders' => Role::STAKEHOLDER, 'returning-officers' => Role::RETURNING_OFFICER,
         'supervisory-agents' => Role::SUPERVISORY_AGENT, 'members' => Role::MEMBER,
-        'aspirants' => Role::ASPIRANT,
+        'aspirants' => Role::ASPIRANT, 'mobilizers' => Role::MOBILIZERS,
     ];
 
     public function status(Request $request, string $module, User $user)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Button from '@/components/ui/Button.vue'
 import { Head, router } from '@inertiajs/vue3'
 import AppLayout from '@/layouts/AppLayout.vue'
 import { ref, watch } from 'vue'
@@ -24,7 +25,7 @@ const when = (v: string) => new Date(v).toLocaleString()
         <div class="flex items-center gap-2 text-xs text-gray-500"><Clock3 class="h-4 w-4"/>{{ when(event.logged_in_at) }}</div>
       </div>
     </div>
-    <div class="flex items-center justify-between text-sm text-gray-500"><span>{{ events.total }} login events</span><div class="flex gap-2"><button v-for="link in events.links" :key="link.label" :disabled="!link.url" @click="link.url && router.visit(link.url)" class="rounded-lg border px-3 py-1.5 disabled:opacity-40" :class="link.active ? 'border-red-600 bg-red-50 text-red-700' : 'border-gray-200'" v-html="link.label"/></div></div>
+    <div class="flex items-center justify-between text-sm text-gray-500"><span>{{ events.total }} login events</span><div class="flex gap-2"><Button v-for="link in events.links" :key="link.label" size="sm" :variant="link.active ? 'primary' : 'neutral'" :disabled="!link.url" @click="link.url && router.visit(link.url)"><span v-html="link.label" /></Button></div></div>
   </section>
   </AppLayout>
 </template>

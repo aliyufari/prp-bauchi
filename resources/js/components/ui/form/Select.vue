@@ -33,12 +33,13 @@ function update(event: Event) {
       <div class="relative">
         <select
           :id="resolvedId" :name="name" :value="modelValue == null ? '' : String(modelValue)"
-          :required="required" :disabled="disabled" :class="[controlClasses(error, disabled), 'appearance-none pr-9']"
+          :required="required" :disabled="disabled"
+          :class="[controlClasses(error, disabled), 'appearance-none pr-9', modelValue == null || modelValue === '' ? 'text-[#9ca3af]! [-webkit-text-fill-color:#9ca3af]!' : '']"
           @change="update"
         >
           <option value="" disabled>{{ placeholder }}</option>
           <option v-for="option in options" :key="`${typeof option.value}:${option.value}`"
-            :value="String(option.value)" :disabled="option.disabled">
+            :value="String(option.value)" :disabled="option.disabled" class="text-[#111827]">
             {{ option.label }}
           </option>
         </select>

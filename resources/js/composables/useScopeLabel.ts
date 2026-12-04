@@ -3,8 +3,9 @@ import { usePermissions } from './usePermissions'
 
 const LEVEL_WORD = { state: 'State', zone: 'Zonal', lga: 'LGA', ward: 'Ward', pu: 'Polling Unit' } as const
 const PRIORITY = ['super_admin', 'admin', 'coordinator', 'supervisory_agent', 'returning_officer',
-  'aspirant', 'stakeholder', 'party_agent', 'campaign_team_member', 'member']
-const humanize = (s: string) => s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  'aspirant', 'stakeholder', 'party_agent', 'mobilizers', 'campaign_team_member', 'member']
+const LABELS: Record<string, string> = { mobilizers: 'Mobilizer' }
+const humanize = (s: string) => LABELS[s] ?? s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 
 export function useScopeLabel() {
   const { auth } = usePermissions()
@@ -21,7 +22,8 @@ export function useScopeLabel() {
       : humanize(role)
   })
 
-  const scopeName = computed(() => auth.value.jurisdiction?.name ?? null)
+  // Location names are always shown in capitals, as in the INEC sheet.
+  const scopeName = computed(() => auth.value.jurisdiction?.name?.toUpperCase() ?? null)
 
   return { fullName, initials, roleLabel, scopeName }
 }

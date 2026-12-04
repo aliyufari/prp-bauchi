@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { downloadFile } from '@/lib/download'
 import Button from '@/components/ui/Button.vue';
 import { useToast } from '@/composables/useToast'
 import StatCard from '@/components/dashboard/StatCard.vue';
@@ -61,7 +62,7 @@ function exportReport() {
         sort_by: table.sortBy.value,
         sort_direction: table.sortDirection.value,
     }
-    window.location.href = route('polling-units.export', params)
+    downloadFile(route('polling-units.export', params))
 }
 
 function query() {

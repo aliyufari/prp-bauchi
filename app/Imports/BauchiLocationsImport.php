@@ -13,9 +13,17 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
-use Maatwebsite\Excel\Concerns\WithHeadingRow;
+use Maatwebsite\Excel\Concerns\WithGroupedHeadingRow;
 
-class BauchiLocationsImport implements ToCollection, WithHeadingRow, WithChunkReading
+/**
+ * Imports the INEC polling-unit sheet: STATE, ZONE, LGA, RA (ward), PU, DELIM (PU code), TOTAL.
+ *
+ * The sheet carries two "TOTAL" columns; grouped headings turn them into ['total' => [a, b]].
+ * The FIRST one is the registered-voter count (the second is always the first + 70) and is
+ * stored on pus.registered_voters, the base for every voter figure in the app.
+ * Re-running the import is safe: it updates names and voter counts in place.
+ */
+class BauchiLocationsImport implements ToCollection, WithGroupedHeadingRow, WithChunkReading
 {
     public function collection(Collection $rows): void
     {
@@ -26,6 +34,7 @@ class BauchiLocationsImport implements ToCollection, WithHeadingRow, WithChunkRe
             $wardName  = $this->normalizeName($row['ra'] ?? null);
             $puName    = $this->normalizeName($row['pu'] ?? null);
             $puCode    = $this->normalizeCode($row['delim'] ?? null);
+            $voters    = $this->registeredVoters($row['total'] ?? null);
 
             // Skip blank or incomplete rows.
             if (
@@ -46,7 +55,8 @@ class BauchiLocationsImport implements ToCollection, WithHeadingRow, WithChunkRe
                     $lgaName,
                     $wardName,
                     $puName,
-                    $puCode
+                    $puCode,
+                    $voters
                 ) {
                     // State
                     $state = State::firstOrCreate(
@@ -88,9 +98,11 @@ class BauchiLocationsImport implements ToCollection, WithHeadingRow, WithChunkRe
                             'code' => $puCode,
                             'ward_id' => $ward->id,
                         ],
-                        [
+                        array_filter([
                             'name' => $puName,
-                        ]
+                            // Keep an existing count when the sheet has none for this unit.
+                            'registered_voters' => $voters,
+                        ], fn ($v) => $v !== null)
                     );
                 });
             } catch (\Throwable $exception) {
@@ -117,7 +129,20 @@ class BauchiLocationsImport implements ToCollection, WithHeadingRow, WithChunkRe
             return null;
         }
 
-        return Str::title(mb_strtolower($value));
+        // Kept in capitals exactly as INEC publishes them; only extra spaces are removed.
+        return mb_strtoupper(preg_replace('/\s+/u', ' ', $value), 'UTF-8');
+    }
+
+    /** First TOTAL column (registered voters). Accepts the grouped array or a single value. */
+    private function registeredVoters(mixed $value): ?int
+    {
+        $first = is_array($value) ? ($value[0] ?? null) : $value;
+
+        if ($first === null || $first === '' || ! is_numeric($first)) {
+            return null;
+        }
+
+        return max(0, (int) $first);
     }
 
     private function normalizeCode(mixed $value): ?string

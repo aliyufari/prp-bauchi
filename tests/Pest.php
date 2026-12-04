@@ -41,7 +41,56 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/*
+| Shared fixtures for the access and mobilization tests.
+|
+|   Bauchi > Zone A > LGA 1 > Ward 1 (PU 1a: 1000 voters, PU 1b: 600)
+|                           > Ward 2 (PU 2a: 400)
+*/
+function makeMap(): object
 {
-    // ..
+    $state = \App\Models\State::create(['name' => 'Bauchi']);
+    $zone = \App\Models\Zone::create(['name' => 'Zone A', 'state_id' => $state->id]);
+    $lga = \App\Models\Lga::create(['name' => 'Lga One', 'zone_id' => $zone->id]);
+    $w1 = \App\Models\Ward::create(['name' => 'Ward One', 'lga_id' => $lga->id]);
+    $w2 = \App\Models\Ward::create(['name' => 'Ward Two', 'lga_id' => $lga->id]);
+
+    return (object) [
+        'state' => $state, 'zone' => $zone, 'lga' => $lga, 'w1' => $w1, 'w2' => $w2,
+        'pu1a' => \App\Models\Pu::create(['ward_id' => $w1->id, 'code' => '01', 'name' => 'Pu 1a', 'registered_voters' => 1000]),
+        'pu1b' => \App\Models\Pu::create(['ward_id' => $w1->id, 'code' => '02', 'name' => 'Pu 1b', 'registered_voters' => 600]),
+        'pu2a' => \App\Models\Pu::create(['ward_id' => $w2->id, 'code' => '03', 'name' => 'Pu 2a', 'registered_voters' => 400]),
+    ];
+}
+
+function person(\App\Enums\Role $role, array $location = [], array $attrs = []): \App\Models\User
+{
+    $user = \App\Models\User::factory()->create($attrs);
+    $user->assignRole($role->value);
+    $user->profile()->create($location);
+
+    return $user->fresh();
+}
+
+function coordinator(string $type, array $location): \App\Models\User
+{
+    $user = person(\App\Enums\Role::COORDINATOR, $location);
+    $user->coordinator()->create(['type' => $type]);
+
+    return $user->fresh();
+}
+
+/** An admin (support admin) working the given area; the whole state by default. */
+function adminUser(object $map, array $area = []): \App\Models\User
+{
+    return person(\App\Enums\Role::ADMIN, $area ?: ['state_id' => $map->state->id]);
+}
+
+function aspirantUser(object $map, string $name = 'Bauchi Governorship'): \App\Models\User
+{
+    $c = \App\Models\Constituency::create(['name' => $name, 'type' => \App\Enums\ConstituencyType::GOVERNORSHIP->value, 'state_id' => $map->state->id]);
+    $user = person(\App\Enums\Role::ASPIRANT, ['state_id' => $map->state->id]);
+    $user->aspirant()->create(['constituency_id' => $c->id, 'office' => 'governor']);
+
+    return $user->fresh();
 }

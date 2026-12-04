@@ -10,17 +10,16 @@ import { useLoader } from '@/composables/useLoader'
 import { setupPageLoader } from '@/lib/pageLoader'
 import { ZiggyVue } from 'ziggy-js'
 import { initializeTheme } from './composables/useAppearance'
-import AppLayout from '@/layouts/AppLayout.vue'
 import PortalLayout from '@/layouts/PortalLayout.vue'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import AccountLayout from '@/layouts/AccountLayout.vue'
+import PublicLayout from '@/layouts/PublicLayout.vue'
 
 import echarts from './plugins/echarts'
 
 import ECharts from 'vue-echarts'
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel'
-const dashboardIndexPage = () => import('./pages/dashboard/Index.vue')
 
 // The global overlay is reserved for page navigations only (see lib/pageLoader.ts).
 // Buttons, forms and table refreshes keep their own local loading indicators.
@@ -31,6 +30,7 @@ const layoutFor = (name: string) => {
     if (name.startsWith('auth/')) return AuthLayout
     if (name.startsWith('portal/')) return PortalLayout
     if (name.startsWith('settings/')) return AccountLayout
+    if (name === 'Welcome' || name.startsWith('public/')) return PublicLayout
     return undefined
 }
 
@@ -38,20 +38,7 @@ createInertiaApp({
     title: (title) => `${title} - ${appName}`,
 
     resolve: async (name) => {
-        // Keep a single canonical dashboard entry point. The legacy Dashboard.vue
-        // page is retained for compatibility, while the server route resolves to
-        // dashboard/Index.vue.
-        const pages = import.meta.glob<DefineComponent>('./pages/**/*.vue')
-        const normalizedName = name.replace(/\.vue$/i, '').replace(/^\/+|\/+$/g, '')
-        const requested = `./pages/${normalizedName}.vue`
-        const dashboardAliases: Record<string, string> = {
-            dashboard: './pages/dashboard/Index.vue',
-            'Dashboard': './pages/dashboard/Index.vue',
-        }
-        const resolvedPath = dashboardAliases[normalizedName] ?? requested
-        const page: any = normalizedName.toLowerCase() === 'dashboard/index' || normalizedName.toLowerCase() === 'dashboard'
-            ? await dashboardIndexPage()
-            : await resolvePageComponent(resolvedPath, pages)
+        const page: any = await resolvePageComponent(`./pages/${name}.vue`, import.meta.glob<DefineComponent>('./pages/**/*.vue'))
         // A page can opt out with `defineOptions({ layout: null })`
         if (page.default.layout === undefined) {
             const layout = layoutFor(name)

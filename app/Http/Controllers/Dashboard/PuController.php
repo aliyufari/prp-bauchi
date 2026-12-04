@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Dashboard;
 
+use App\Support\PerPage;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Pu\UpdatePuRequest;
@@ -33,7 +34,7 @@ class PuController extends Controller
         $this->applyFilters($query, $request);
         $this->applySort($query, $request);
 
-        $pus = $query->paginate($request->integer('per_page', 15))->withQueryString();
+        $pus = $query->paginate(PerPage::from($request, 15))->withQueryString();
         $wards = ScopedLocations::options($user)['wards'];
 
         return Inertia::render('dashboard/polling-units/Index', [

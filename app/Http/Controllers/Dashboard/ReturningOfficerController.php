@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Dashboard;
 
+use App\Support\PerPage;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ReturningOfficer\StoreReturningOfficerRequest;
@@ -40,7 +41,7 @@ class ReturningOfficerController extends Controller
         $this->applyFilters($query, $request);
         $this->applySort($query, $request);
 
-        $officers = $query->paginate($request->integer('per_page', 15))->withQueryString();
+        $officers = $query->paginate(PerPage::from($request, 15))->withQueryString();
         $locations = ScopedLocations::options($user);
 
         return Inertia::render('dashboard/returning-officers/Index', [

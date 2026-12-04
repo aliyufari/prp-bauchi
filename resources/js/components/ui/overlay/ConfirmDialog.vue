@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Button from '@/components/ui/Button.vue'
 import { onBeforeUnmount, watch } from 'vue'
 import { AlertTriangle, X } from 'lucide-vue-next'
 const props = withDefaults(defineProps<{ open: boolean; title?: string; description?: string; confirmText?: string; cancelText?: string; loading?: boolean; variant?: 'danger' | 'primary' }>(), {
@@ -26,8 +27,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </div>
         <div v-if="$slots.default" class="mt-4 text-sm text-[#374151]"><slot /></div>
         <div class="mt-6 flex justify-end gap-2">
-          <button type="button" class="rounded-lg border border-[#d1d5db] px-4 py-2 text-sm font-medium text-[#374151] hover:bg-[#f9fafb]" @click="emit('cancel')">{{ cancelText }}</button>
-          <button type="button" :disabled="loading" :class="['rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50', variant === 'danger' ? 'bg-[#dc2626] hover:bg-[#b91c1c]' : 'bg-red-700 hover:bg-red-800']" @click="emit('confirm')">{{ loading ? 'Please wait…' : confirmText }}</button>
+          <Button variant="neutral" @click="emit('cancel')">{{ cancelText }}</Button>
+          <Button :loading="loading" @click="emit('confirm')">{{ confirmText }}</Button>
         </div>
       </section>
     </div>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Dashboard;
 
+use App\Support\PerPage;
 use App\Enums\Role;
 use App\Enums\SupervisoryAgentType;
 use App\Http\Controllers\Controller;
@@ -43,7 +44,7 @@ class SupervisoryAgentController extends Controller
         $this->applyFilters($query, $request);
         $this->applySort($query, $request);
 
-        $agents = $query->paginate($request->integer('per_page', 15))->withQueryString();
+        $agents = $query->paginate(PerPage::from($request, 15))->withQueryString();
         $locations = ScopedLocations::options($user);
 
         return Inertia::render('dashboard/supervisory-agents/Index', [

@@ -17,7 +17,7 @@ const errorMessage = computed(() => Array.isArray(props.error) ? props.error[0] 
 <template>
   <div class="min-w-0 space-y-1.5">
     <div v-if="label || $slots['label-aside']" class="flex flex-wrap items-center justify-between gap-1">
-      <label v-if="label" :for="fieldId" class="block text-sm font-semibold text-[#374151]">
+      <label v-if="label" :for="fieldId" class="block text-[13px] font-medium text-gray-600">
         {{ label }}<span v-if="required" class="ml-1 text-[#dc2626]">*</span>
       </label>
       <slot name="label-aside" />

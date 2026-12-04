@@ -14,6 +14,8 @@ class DatabaseSeeder extends Seeder
             ConstituencySeeder::class,
             SuperAdminSeeder::class,
             ElectionSeeder::class,
+            PrpCandidatesSeeder::class,
+            TestTeamSeeder::class, // skips itself in production
         ]);
 
         // if (! app()->isProduction()) {

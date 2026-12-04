@@ -2,6 +2,7 @@
 import StatCard from '@/components/dashboard/StatCard.vue';
 import OfficeSelect from '@/components/pu/OfficeSelect.vue';
 import TaskStatus from '@/components/pu/TaskStatus.vue';
+import EvidenceViewer from '@/components/results/EvidenceViewer.vue';
 import Pagination from '@/components/ui/Pagination.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import { Head, router } from '@inertiajs/vue3';
@@ -37,7 +38,7 @@ interface Row {
         security_name: string;
         security_phone: string;
     } | null;
-    submission: { video: { url: string } | null; sheets: Sheet[]; remarks: string | null } | null;
+    submission: { video: { url: string; name?: string | null } | null; sheets: Sheet[]; remarks: string | null } | null;
 }
 const props = defineProps<{
     pus: { data: Row[]; meta: { current_page: number; last_page: number; total: number; per_page: number; from: number | null; to: number | null } };
@@ -169,7 +170,7 @@ const LABELS: [keyof NonNullable<Row['official']>, string][] = [
                         </summary>
 
                         <div class="space-y-4 border-t border-gray-100 p-4">
-                            <dl v-if="pu.official" class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+                            <dl v-if="pu.official" class="grid grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3 text-sm sm:grid-cols-4">
                                 <div v-for="[key, label] in LABELS" :key="key">
                                     <dt class="text-[11px] font-semibold tracking-wide text-gray-400 uppercase">{{ label }}</dt>
                                     <dd class="font-medium text-gray-800">{{ pu.official[key] }}</dd>
@@ -177,27 +178,8 @@ const LABELS: [keyof NonNullable<Row['official']>, string][] = [
                             </dl>
                             <p v-else class="text-sm text-gray-500">Officials have not been added.</p>
 
-                            <div v-if="pu.submission">
-                                <video
-                                    v-if="pu.submission.video"
-                                    :src="pu.submission.video.url"
-                                    controls
-                                    playsinline
-                                    preload="none"
-                                    class="aspect-video w-full max-w-xl rounded-xl bg-black"
-                                />
-                                <div v-if="pu.submission.sheets.length" class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-6">
-                                    <a
-                                        v-for="s in pu.submission.sheets"
-                                        :key="s.index"
-                                        :href="s.url"
-                                        target="_blank"
-                                        rel="noopener"
-                                        class="overflow-hidden rounded-lg border border-gray-200"
-                                    >
-                                        <img :src="s.url" :alt="s.name" loading="lazy" class="aspect-[3/4] w-full object-cover" />
-                                    </a>
-                                </div>
+                            <div v-if="pu.submission" class="max-w-3xl">
+                                <EvidenceViewer :sheets="pu.submission.sheets" :video="pu.submission.video" />
                                 <p v-if="pu.submission.remarks" class="mt-3 rounded-lg bg-gray-50 p-3 text-sm text-gray-700">
                                     {{ pu.submission.remarks }}
                                 </p>

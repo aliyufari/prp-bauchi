@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { ref, onUnmounted } from 'vue'
 import { onClickOutside } from '@vueuse/core'
-import { MoreVertical, Eye, Pencil, UserPlus, Ban, Trash2 } from 'lucide-vue-next'
+import { MoreVertical, Eye, Pencil, UserPlus, Ban, Trash2, Check, X, Vote, Undo2, List } from 'lucide-vue-next'
 
 export interface RowAction {
   key: string
   label: string
-  icon?: 'eye' | 'edit' | 'assign' | 'suspend' | 'delete'
+  icon?: 'eye' | 'edit' | 'assign' | 'suspend' | 'delete' | 'check' | 'reject' | 'vote' | 'undo' | 'list'
   danger?: boolean
 }
 
@@ -25,7 +25,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{ action: [key: string] }>()
 
-const icons = { eye: Eye, edit: Pencil, assign: UserPlus, suspend: Ban, delete: Trash2 }
+const icons = { eye: Eye, edit: Pencil, assign: UserPlus, suspend: Ban, delete: Trash2, check: Check, reject: X, vote: Vote, undo: Undo2, list: List }
 
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)

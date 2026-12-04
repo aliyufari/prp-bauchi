@@ -49,9 +49,9 @@ function confirmDelete() {
     <section v-if="submission?.video" class="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
         <h2 class="mb-3 text-base font-black text-neutral-900">Video already sent</h2>
         <video :src="submission.video.url" controls playsinline preload="metadata" class="aspect-video w-full rounded-xl bg-black" />
-        <button type="button" class="mt-3 inline-flex items-center gap-1 text-sm font-bold text-red-700 hover:underline" @click="confirming = true">
+        <Button variant="ghost" size="sm" class="mt-3" @click="confirming = true">
             <Trash2 class="h-4 w-4" /> Remove this video
-        </button>
+        </Button>
     </section>
 
     <form class="space-y-4 rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm" @submit.prevent="submit">

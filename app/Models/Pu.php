@@ -25,12 +25,14 @@ class Pu extends Model
         'ward_id',
         'address',
         'registered_voters',
+        'mobilization_target',
     ];
 
     protected function casts(): array
     {
         return [
             'registered_voters' => 'integer',
+            'mobilization_target' => 'integer',
         ];
     }
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Button from '@/components/ui/Button.vue'
 import { Head, router } from '@inertiajs/vue3'
 import { Pencil } from 'lucide-vue-next'
 import SlideOver from '@/components/ui/SlideOver.vue'
@@ -33,22 +34,13 @@ function edit() {
 
     <template #footer>
       <div class="flex items-center justify-end gap-3">
-        <button
-          type="button"
-          @click="close"
-          class="rounded-xl px-4 py-2 text-sm font-semibold text-gray-500 transition hover:bg-gray-100"
-        >
+        <Button variant="neutral" @click="close">
           Close
-        </button>
-        <button
-          type="button"
-          @click="edit"
-          :disabled="!member"
-          class="inline-flex items-center gap-2 rounded-xl bg-red-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-red-800 disabled:opacity-50"
-        >
+        </Button>
+        <Button :disabled="!member" @click="edit">
           <Pencil class="h-3.5 w-3.5" />
           Edit member
-        </button>
+        </Button>
       </div>
     </template>
   </SlideOver>

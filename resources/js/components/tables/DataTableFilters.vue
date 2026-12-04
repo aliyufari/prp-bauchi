@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import Button from '@/components/ui/Button.vue';
 import SearchSelect from '@/components/ui/form/SearchSelect.vue';
+import { onClickOutside } from '@vueuse/core';
 import type { SelectOption } from '@/components/ui/form/types';
 import axios from 'axios';
 import { SlidersHorizontal, X } from 'lucide-vue-next';
@@ -136,52 +138,63 @@ function clearAll() {
     if (locationFilters.value.length) void nextTick(hydrateLocationFilters);
 }
 
+/* Filters live behind one button so the toolbar stays light; the badge shows how many are on. */
+const open = ref(false);
+const root = ref<HTMLElement | null>(null);
+onClickOutside(root, () => (open.value = false));
+
 watch(() => props.filters.map((filter) => filter.key).join('|'), hydrateLocationFilters);
 onMounted(hydrateLocationFilters);
 </script>
 
 <template>
-    <div v-if="filters.length" class="flex flex-wrap items-center gap-2" aria-label="Table filters">
-        <span class="hidden shrink-0 items-center gap-1.5 text-xs font-semibold text-gray-500 sm:inline-flex">
-            <SlidersHorizontal class="h-3.5 w-3.5" /> Filters
-        </span>
+    <div v-if="filters.length" ref="root" class="relative">
+        <Button variant="neutral" :aria-expanded="open" aria-haspopup="dialog" @click="open = !open">
+            <SlidersHorizontal class="h-4 w-4" />
+            Filters
+            <span v-if="activeCount" class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-700 px-1.5 text-[11px] font-bold text-white">{{ activeCount }}</span>
+        </Button>
 
-        <template v-for="filter in filters" :key="filter.key">
-            <SearchSelect
-                v-if="isLocation(filter.key)"
-                :model-value="modelValue[filter.key] || null"
-                :options="locationOptions[filter.key]"
-                :placeholder="locationLoading[filter.key] ? 'Loading…' : filter.label"
-                :search-placeholder="`Search ${filter.label.toLowerCase()}…`"
-                :empty-text="`No ${filter.label.toLowerCase()} found`"
-                :disabled="
-                    locationLoading[filter.key] ||
-                    (activeLocationOrder.indexOf(filter.key as LocationFilter) > 0 && !modelValue[activeLocationOrder[activeLocationOrder.indexOf(filter.key as LocationFilter) - 1]])
-                "
-                class="w-full min-w-[9rem] sm:w-auto sm:min-w-[10rem]"
-                @update:model-value="set(filter.key, $event)"
-            />
-            <SearchSelect
-                v-else
-                :model-value="modelValue[filter.key] || null"
-                :options="filter.options"
-                :placeholder="filter.label"
-                :search-placeholder="`Search ${filter.label.toLowerCase()}…`"
-                class="w-full min-w-[9rem] sm:w-auto sm:min-w-[10rem]"
-                @update:model-value="set(filter.key, $event)"
-            />
-        </template>
-
-        <button
-            v-if="activeCount"
-            type="button"
-            class="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold text-gray-500 transition hover:bg-gray-100 hover:text-gray-800"
-            @click="clearAll"
+        <div
+            v-if="open"
+            role="dialog"
+            aria-label="Table filters"
+            class="absolute right-0 z-40 mt-2 w-[min(20rem,calc(100vw-2rem))] space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-xl"
         >
-            <X class="h-3.5 w-3.5" /> Clear filters
-        </button>
-        <p v-if="requestError" class="w-full text-xs text-red-600" role="alert">
-            {{ requestError }} <button type="button" class="font-semibold underline" @click="hydrateLocationFilters">Retry</button>
-        </p>
+            <template v-for="filter in filters" :key="filter.key">
+                <SearchSelect
+                    v-if="isLocation(filter.key)"
+                    :label="filter.label"
+                    :model-value="modelValue[filter.key] || null"
+                    :options="locationOptions[filter.key]"
+                    :placeholder="locationLoading[filter.key] ? 'Loading…' : 'All'"
+                    :search-placeholder="`Search ${filter.label.toLowerCase()}…`"
+                    :empty-text="`No ${filter.label.toLowerCase()} found`"
+                    :disabled="
+                        locationLoading[filter.key] ||
+                        (activeLocationOrder.indexOf(filter.key as LocationFilter) > 0 && !modelValue[activeLocationOrder[activeLocationOrder.indexOf(filter.key as LocationFilter) - 1]])
+                    "
+                    @update:model-value="set(filter.key, $event)"
+                />
+                <SearchSelect
+                    v-else
+                    :label="filter.label"
+                    :model-value="modelValue[filter.key] || null"
+                    :options="filter.options"
+                    placeholder="All"
+                    :search-placeholder="`Search ${filter.label.toLowerCase()}…`"
+                    @update:model-value="set(filter.key, $event)"
+                />
+            </template>
+
+            <p v-if="requestError" class="text-xs text-red-600" role="alert">
+                {{ requestError }} <button type="button" class="font-semibold underline" @click="hydrateLocationFilters">Retry</button>
+            </p>
+
+            <div class="flex justify-between gap-2 border-t border-gray-100 pt-3">
+                <Button variant="ghost" size="sm" :disabled="!activeCount" @click="clearAll"><X class="h-3.5 w-3.5" />Clear</Button>
+                <Button size="sm" @click="open = false">Done</Button>
+            </div>
+        </div>
     </div>
 </template>

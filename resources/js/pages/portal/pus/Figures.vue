@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Button from '@/components/ui/Button.vue'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import CameraPhotoCapture from '@/components/pu/CameraPhotoCapture.vue'
 import { ArrowLeft, CheckCircle2, ImagePlus, LockKeyhole, ScanText, Trash2, Vote } from 'lucide-vue-next'
@@ -298,9 +299,9 @@ onBeforeUnmount(() => {
 <template>
   <Head :title="`Party figures · ${pu.name}`" />
   <div class="mx-auto w-full max-w-3xl space-y-5">
-    <Link :href="route('portal.pus.show', { pu: pu.id, office })" class="inline-flex items-center gap-2 text-sm font-bold text-red-700 hover:underline">
+    <Button variant="neutral" size="lg" :href="route('portal.pus.show', { pu: pu.id, office })">
       <ArrowLeft class="h-4 w-4" /> Back to polling unit tasks
-    </Link>
+    </Button>
 
     <section class="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm">
       <div class="flex items-start gap-3">
@@ -349,21 +350,21 @@ onBeforeUnmount(() => {
       <section v-if="canEdit" class="space-y-3">
         <CameraPhotoCapture :max-mb="10" :disabled="!canEdit" @captured="setResultSheet($event)" @error="ocrError = $event" />
         <div>
-          <button type="button" class="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-neutral-300 bg-white px-3 text-sm font-bold text-neutral-800 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-50" :disabled="!canEdit" @click="galleryInput?.click()">
+          <Button variant="neutral" size="lg" block :disabled="!canEdit" @click="galleryInput?.click()">
             <ImagePlus class="h-4 w-4" />Choose photo from device
-          </button>
+          </Button>
         </div>
         <input ref="galleryInput" type="file" accept="image/*" class="sr-only" :disabled="!canEdit" @change="chooseResultSheet" />
         <div v-if="resultSheetPreview" class="flex flex-col gap-3 sm:flex-row sm:items-start">
           <img :src="resultSheetPreview" alt="Selected result sheet" class="max-h-72 w-full rounded-lg border border-neutral-200 bg-white object-contain sm:max-w-xs" />
           <div class="flex-1 space-y-2">
             <p class="break-all text-xs font-semibold text-neutral-700">{{ resultSheetFile?.name }}</p>
-            <button type="button" :disabled="ocrBusy || !canEdit" class="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-neutral-900 px-3 text-sm font-bold text-white hover:bg-neutral-800 disabled:opacity-50" @click="readFiguresFromPhoto">
+            <Button variant="danger" block :disabled="ocrBusy || !canEdit" @click="readFiguresFromPhoto">
               <ScanText class="h-4 w-4" />{{ ocrBusy ? `Reading photo… ${ocrProgress}%` : 'Read figures from photo' }}
-            </button>
-            <button type="button" class="inline-flex min-h-9 items-center gap-1 text-xs font-bold text-red-700 hover:underline" @click="setResultSheet(null)">
+            </Button>
+            <Button variant="ghost" size="sm" @click="setResultSheet(null)">
               <Trash2 class="h-3.5 w-3.5" />Remove photo
-            </button>
+            </Button>
           </div>
         </div>
         <p v-if="ocrError" class="text-xs font-semibold" :class="ocrError.startsWith('Read ') ? 'text-amber-800' : 'text-red-700'" role="status">{{ ocrError }}</p>
@@ -410,9 +411,9 @@ onBeforeUnmount(() => {
 
       <div class="flex flex-col-reverse gap-2 border-t border-neutral-100 pt-4 sm:flex-row sm:justify-end">
         <Link :href="route('portal.pus.show', { pu: pu.id, office })" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-neutral-300 px-4 text-sm font-bold text-neutral-700">Cancel</Link>
-        <button v-if="canEdit" type="submit" :disabled="form.processing || totalVotes > form.accredited_voters" class="inline-flex min-h-11 items-center justify-center rounded-lg bg-red-600 px-5 text-sm font-black text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">
+        <Button v-if="canEdit" type="submit" size="lg" :loading="form.processing" :disabled="totalVotes > form.accredited_voters">
           {{ form.processing ? 'Submitting…' : result ? 'Update party figures' : 'Submit party figures' }}
-        </button>
+        </Button>
       </div>
     </form>
   </div>

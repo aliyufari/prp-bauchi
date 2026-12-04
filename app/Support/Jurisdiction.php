@@ -30,7 +30,8 @@ final class Jurisdiction
 
     private static function resolve(User $user): self
     {
-        if ($user->hasAnyRole([Role::SUPER_ADMIN->value, Role::ADMIN->value])) {
+        // Only super admins see everything. Admins (support admins) work the area they were given.
+        if ($user->hasRole(Role::SUPER_ADMIN->value)) {
             return new self(null, null, true);
         }
 
@@ -38,10 +39,12 @@ final class Jurisdiction
 
         // Order matters if a user holds several roles: first match wins.
         $level = match (true) {
+            $user->hasRole(Role::ADMIN->value) => self::assignedLevel($profile),
             $user->hasRole(Role::COORDINATOR->value) => self::levelOrWarn($user->coordinator?->type?->value, $user),
             $user->hasRole(Role::SUPERVISORY_AGENT->value) => self::levelOrWarn($user->supervisoryAgent?->type?->value, $user),
             $user->hasRole(Role::RETURNING_OFFICER->value) => 'lga',
             $user->hasRole(Role::PARTY_AGENT->value) => $profile?->pu_id ? 'pu' : 'ward',
+            $user->hasRole(Role::MOBILIZERS->value) => $profile?->pu_id ? 'pu' : 'ward',
             default => null,
         };
 
@@ -53,6 +56,18 @@ final class Jurisdiction
         }
 
         return new self($level, $id, false, LocationChain::complete(["{$level}_id" => $id]));
+    }
+
+    /** Most specific level filled on the profile, state to ward (admins). */
+    private static function assignedLevel($profile): ?string
+    {
+        foreach (['ward', 'lga', 'zone', 'state'] as $level) {
+            if ($profile?->{"{$level}_id"}) {
+                return $level;
+            }
+        }
+
+        return null;
     }
 
     public static function levelFor(?string $type): ?string
@@ -92,7 +107,7 @@ final class Jurisdiction
 
     public function name(): ?string
     {
-        return $this->level ? LocationChain::name($this->level, $this->id) : null;
+        return $this->level ? LocationChain::name($this->level, $this->id) : null; // capitals
     }
 
     public function childLevel(): ?string

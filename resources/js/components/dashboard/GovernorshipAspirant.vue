@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Button from '@/components/ui/Button.vue'
 import { Eye, Target, Users, UserRound, ArrowUpRight } from 'lucide-vue-next'
 import { Link } from '@inertiajs/vue3'
 import { usePermissions } from '@/composables/usePermissions'
@@ -80,7 +81,7 @@ const percent = (value?: number | null) => Math.min(Math.max(value ?? 0, 0), 100
       <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-neutral-50 text-red-700"><UserRound class="h-7 w-7" /></div>
       <h4 class="mt-4 text-base font-bold text-gray-900">No governorship aspirant added</h4>
       <p class="mt-1 max-w-sm text-sm leading-relaxed text-gray-500">The aspirant profile, vision, mission and campaign figures will appear here once a candidate is registered.</p>
-      <Link :href="route('aspirants.index')" class="mt-5 inline-flex items-center gap-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 transition hover:bg-neutral-50">Manage aspirants <ArrowUpRight class="h-4 w-4" /></Link>
+      <Button variant="outline" class="mt-5" :href="route('aspirants.index')">Manage aspirants <ArrowUpRight class="h-4 w-4" /></Button>
     </div>
   </section>
 </template>

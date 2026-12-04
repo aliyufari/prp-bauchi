@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import Button from '@/components/ui/Button.vue'
 import { computed } from 'vue'
-import { Head, Link } from '@inertiajs/vue3'
+import { Head } from '@inertiajs/vue3'
 import { usePermissions } from '@/composables/usePermissions'
 
 const props = defineProps<{ status: number; message?: string | null }>()
@@ -13,6 +14,7 @@ const COPY: Record<number, { title: string; body: string }> = {
   503: { title: 'Back shortly', body: 'The system is down for maintenance.' },
 }
 const copy = computed(() => COPY[props.status] ?? COPY[500])
+const goBack = () => window.history.back()
 </script>
 
 <template>
@@ -23,8 +25,8 @@ const copy = computed(() => COPY[props.status] ?? COPY[500])
       <h1 class="mt-3 text-lg font-bold text-gray-900">{{ copy.title }}</h1>
       <p class="mt-2 text-sm text-gray-500">{{ message || copy.body }}</p>
       <div class="mt-6 flex justify-center gap-3">
-        <button type="button" class="rounded-xl px-4 py-2 text-sm font-semibold text-gray-500 hover:bg-gray-100" @click="history.back()">Go back</button>
-        <Link :href="auth?.home ?? '/'" class="rounded-xl bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800">Home</Link>
+        <Button variant="neutral" @click="goBack">Go back</Button>
+        <Button :href="auth?.home ?? '/'">Home</Button>
       </div>
     </div>
   </div>

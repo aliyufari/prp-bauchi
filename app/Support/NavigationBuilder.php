@@ -9,7 +9,14 @@ final class NavigationBuilder
 {
     public static function for(User $user): array
     {
-        $key = Access::layoutFor($user) === 'app' ? 'management' : 'portal';
+        $key = match (Access::layoutFor($user)) {
+            'app' => 'management',
+            'portal' => 'portal',
+            default => null, // suspended or nothing assigned: no menu at all
+        };
+        if (! $key) {
+            return [];
+        }
         $groups = [];
 
         foreach (config("navigation.{$key}", []) as $group) {
@@ -17,6 +24,16 @@ final class NavigationBuilder
 
             foreach ($group['items'] as $item) {
                 if (isset($item['can']) && ! $user->checkPermissionTo($item['can'])) {
+                    continue;
+                }
+
+                // Optional: campaign-wide pages for super admins and state-wide admins only.
+                if (! empty($item['stateWide']) && ! Access::isStateWide($user)) {
+                    continue;
+                }
+
+                // Optional: show only to some dashboards (e.g. ['admin', 'scoped']).
+                if (isset($item['dashboards']) && ! in_array(Access::dashboardFor($user), $item['dashboards'], true)) {
                     continue;
                 }
 

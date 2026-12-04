@@ -65,7 +65,7 @@ function keydown(event: KeyboardEvent) {
         <button :id="resolvedId" type="button" :disabled="disabled" :aria-expanded="open"
           aria-haspopup="listbox" :class="[controlClasses(error, disabled), 'flex items-center justify-between gap-2 text-left']"
           @click="toggle" @keydown="keydown">
-          <span :class="selected ? 'truncate text-[#111827]' : 'truncate text-[#9ca3af]'">{{ selected?.label ?? placeholder }}</span>
+          <span :class="[selected ? 'text-[#111827]' : 'text-[#9ca3af]', 'truncate [-webkit-text-fill-color:currentColor]']">{{ selected?.label ?? placeholder }}</span>
           <span class="flex shrink-0 items-center gap-1">
             <X v-if="selected" class="h-4 w-4 text-[#9ca3af] hover:text-[#dc2626]" @click.stop="emit('update:modelValue', null)" />
             <ChevronDown class="h-4 w-4 text-[#6b7280]" />

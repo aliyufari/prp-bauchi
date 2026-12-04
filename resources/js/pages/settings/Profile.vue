@@ -11,10 +11,6 @@ interface ProfileUser {
   last_name: string
   email: string
   avatar: string | null
-  last_login_at: string | null
-  last_login_ip: string | null
-  last_login_browser: string | null
-  last_login_device: string | null
 }
 
 const props = defineProps<{ user: ProfileUser; status?: string | null }>()
@@ -25,7 +21,7 @@ const form = useForm({
   last_name: props.user.last_name ?? '',
   email: props.user.email ?? '',
   avatar: null as File | null,
-  remove_avatar: false,
+  remove_avatar: false as boolean,
 })
 const selectedPreview = ref<string | null>(null)
 const currentAvatar = computed(() => (page.props as any).auth?.user?.avatar_url ?? null)
@@ -86,9 +82,9 @@ function submit() {
               Choose photo
               <input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" @change="chooseAvatar" />
             </label>
-            <button v-if="currentAvatar || form.avatar" type="button" class="inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50" @click="removeAvatar">
+            <Button v-if="currentAvatar || form.avatar" variant="ghost" @click="removeAvatar">
               <X class="h-4 w-4" /> Remove
-            </button>
+            </Button>
           </div>
           <p class="text-xs text-gray-500">JPG, PNG, or WebP. Maximum file size: 2 MB.</p>
           <p v-if="form.errors.avatar" class="text-xs text-red-600">{{ form.errors.avatar }}</p>
@@ -109,15 +105,5 @@ function submit() {
       </div>
     </form>
 
-    <section class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
-      <h2 class="text-sm font-black text-gray-900">Recent account access</h2>
-      <p class="mt-1 text-xs text-gray-500">Details from your most recent successful sign-in.</p>
-      <dl class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div><dt class="text-xs text-gray-400">Last login</dt><dd class="mt-1 text-sm font-semibold text-gray-800">{{ user.last_login_at ? new Date(user.last_login_at).toLocaleString() : 'No login recorded' }}</dd></div>
-        <div><dt class="text-xs text-gray-400">IP address</dt><dd class="mt-1 text-sm font-semibold text-gray-800">{{ user.last_login_ip || '—' }}</dd></div>
-        <div><dt class="text-xs text-gray-400">Browser</dt><dd class="mt-1 text-sm font-semibold text-gray-800">{{ user.last_login_browser || '—' }}</dd></div>
-        <div><dt class="text-xs text-gray-400">Device</dt><dd class="mt-1 text-sm font-semibold text-gray-800">{{ user.last_login_device || '—' }}</dd></div>
-      </dl>
-    </section>
   </section>
 </template>

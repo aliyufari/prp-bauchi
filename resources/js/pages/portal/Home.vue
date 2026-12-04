@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import Button from '@/components/ui/Button.vue'
 import { Head, Link, router } from '@inertiajs/vue3'
 import { ref, watch } from 'vue'
-import { ArrowRight, MapPin, Users2 } from 'lucide-vue-next'
+import { ArrowRight, MapPin, Megaphone, Users2 } from 'lucide-vue-next'
 import TaskSteps from '@/components/pu/TaskSteps.vue'
 import OfficeSelect from '@/components/pu/OfficeSelect.vue'
 
@@ -15,6 +16,8 @@ const props = defineProps<{
   offices: { value: string; label: string }[]
   taskAccess: boolean
   jurisdictionLevel: string | null
+  /** Mobilizers only: quota progress. */
+  mobilization: { target: number; pledged: number; remaining: number; progress: number | null; verified: number; pending: number; thisWeek: number; today: number } | null
 }>()
 
 const selectedOffice = ref(props.office)
@@ -43,6 +46,22 @@ const stepsDone = () => (props.unit ? Number(props.unit.officials_done) + Number
       <p v-else class="mt-3 text-sm text-amber-700">No location has been given to your account yet.</p>
     </div>
   </section>
+
+  <!-- Mobilizer: quota at a glance -->
+  <Link v-if="mobilization" :href="route('portal.mobilization')" class="block rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm active:bg-neutral-50">
+    <div class="flex items-center justify-between gap-3">
+      <p class="flex items-center gap-2 text-sm font-black text-neutral-900"><Megaphone class="h-4 w-4 text-red-700" />My mobilization</p>
+      <ArrowRight class="h-4 w-4 text-neutral-400" />
+    </div>
+    <p class="mt-3 text-3xl font-black tabular-nums text-neutral-900">{{ mobilization.pledged.toLocaleString() }}<span class="text-base font-semibold text-neutral-400"> / {{ mobilization.target ? mobilization.target.toLocaleString() : '—' }}</span></p>
+    <div class="mt-2 h-2.5 overflow-hidden rounded-full bg-neutral-100"><div class="h-full rounded-full bg-red-600" :style="{ width: `${mobilization.progress ?? 0}%` }" /></div>
+    <p class="mt-2 text-sm text-neutral-600">
+      <template v-if="mobilization.target && mobilization.remaining">{{ mobilization.remaining.toLocaleString() }} more to reach your quota</template>
+      <template v-else-if="mobilization.target">Quota reached. Alhamdulillah!</template>
+      <template v-else>No quota set yet</template>
+      · {{ mobilization.thisWeek }} this week · {{ mobilization.verified }} verified
+    </p>
+  </Link>
 
   <!-- Polling-unit agent: only his own unit -->
   <template v-if="unit">
@@ -77,9 +96,9 @@ const stepsDone = () => (props.unit ? Number(props.unit.officials_done) + Number
       <div class="rounded-xl bg-neutral-100 p-3 text-neutral-900"><p class="text-2xl font-black">{{ tasks.new }}</p><p class="text-xs font-bold">Not started</p></div>
     </div>
 
-    <Link :href="route('portal.pus', { office: selectedOffice })" class="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-red-600 px-4 text-base font-black text-white transition hover:bg-red-700">
+    <Button size="lg" block :href="route('portal.pus', { office: selectedOffice })">
       Open polling units <ArrowRight class="h-5 w-5" />
-    </Link>
+    </Button>
   </section>
 
   <section v-if="taskAccess && !unit && !tasks" class="rounded-2xl border border-dashed border-amber-300 bg-amber-50 p-5">

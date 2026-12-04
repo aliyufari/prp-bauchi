@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Button from '@/components/ui/Button.vue'
 import ActionDropdown from '@/components/tables/ActionDropdown.vue';
 import StatusBadge from '@/components/tables/StatusBadge.vue';
 import SlideOver from '@/components/ui/SlideOver.vue';
@@ -10,7 +11,7 @@ import ConfirmDialog from '@/components/ui/overlay/ConfirmDialog.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { CampaignTeam, CampaignTeamMember } from '@/types/campaign-team';
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { Loader, Plus, UserCog } from 'lucide-vue-next';
+import { Plus, UserCog } from 'lucide-vue-next';
 import { ref } from 'vue';
 
 interface Props {
@@ -101,15 +102,10 @@ function closeRemoveDialog() {
 
             <div class="flex items-center justify-between">
                 <h3 class="text-sm font-bold text-gray-700">Roster ({{ members.length }})</h3>
-                <button
-                    v-if="team.can_manage"
-                    type="button"
-                    @click="openAdd"
-                    class="inline-flex items-center gap-2 rounded-xl bg-red-700 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-800"
-                >
+                <Button v-if="team.can_manage" size="sm" @click="openAdd">
                     <Plus class="h-4 w-4" />
                     Add Member
-                </button>
+                </Button>
             </div>
 
             <div class="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
@@ -203,21 +199,12 @@ function closeRemoveDialog() {
                 <Checkbox v-model="form.is_active" label="Active on the team" />
 
                 <div class="flex items-center justify-end gap-3 pt-2">
-                    <button
-                        type="button"
-                        @click="closeModal"
-                        class="rounded-xl px-4 py-2 text-sm font-semibold text-gray-500 transition hover:bg-gray-100"
-                    >
+                    <Button variant="neutral" @click="closeModal">
                         Cancel
-                    </button>
-                    <button
-                        type="submit"
-                        :disabled="form.processing"
-                        class="rounded-xl bg-red-700 px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-red-800 disabled:opacity-60"
-                    >
-                        <Loader v-if="form.processing" class="h-4 w-4 animate-spin" />
+                    </Button>
+                    <Button type="submit" :loading="form.processing">
                         {{ form.processing ? 'Saving…' : editingMember ? 'Save changes' : 'Add member' }}
-                    </button>
+                    </Button>
                 </div>
             </form>
         </SlideOver>

@@ -13,23 +13,25 @@ return [
             ['label' => 'Returning Officers', 'route' => 'returning-officers.index', 'icon' => 'RotateCcw', 'can' => 'returning-officers.view'],
             ['label' => 'Supervisory Agents', 'route' => 'supervisory-agents.index', 'icon' => 'Shield', 'can' => 'supervisory-agents.view'],
             ['label' => 'Members', 'route' => 'members.index', 'icon' => 'Users', 'can' => 'members.view'],
+            ['label' => 'Mobilizers', 'route' => 'mobilizers.index', 'icon' => 'Megaphone', 'can' => 'mobilizers.view'],
         ]],
 
         ['group' => 'Election Management', 'items' => [
-            ['label' => 'Aspirant (Governor)', 'route' => 'aspirant.show', 'icon' => 'Vote', 'can' => 'aspirants.view'],
-            ['label' => 'All Aspirants', 'route' => 'aspirants.index', 'icon' => 'Users', 'can' => 'aspirants.view'],
-            ['label' => 'Election Calendar', 'route' => 'election-calendar.index', 'path' => '/dashboard/election-calendar', 'icon' => 'Calendar', 'can' => 'dashboard.view'],
+            ['label' => 'Aspirant (Governor)', 'route' => 'aspirant.show', 'icon' => 'Vote', 'can' => 'aspirants.view', 'stateWide' => true],
+            ['label' => 'All Aspirants', 'route' => 'aspirants.index', 'icon' => 'Users', 'can' => 'aspirants.view', 'stateWide' => true],
+            ['label' => 'Election Calendar', 'route' => 'election-calendar.index', 'path' => '/dashboard/election-calendar', 'icon' => 'Calendar', 'can' => 'campaign.view', 'stateWide' => true],
             ['label' => 'Polling Units', 'route' => 'polling-units.index', 'icon' => 'MapPin', 'can' => 'polling-units.view'],
             ['label' => 'Campaign Teams', 'route' => 'campaign-teams.index', 'icon' => 'Users2', 'can' => 'campaign-teams.view'],
             ['label' => 'PU Reports', 'route' => 'pu-reports.index', 'icon' => 'ClipboardCheck', 'can' => 'pu-tasks.view'],
             ['label' => 'Results Management', 'route' => 'results.index', 'icon' => 'BarChart3', 'can' => 'results.view'],
-            ['label' => 'Election Analysis', 'route' => 'election-analysis.index', 'icon' => 'BarChart3', 'can' => 'results.analyse'],
+            ['label' => 'Election Analysis', 'route' => 'election-analysis.index', 'icon' => 'BarChart3', 'can' => 'results.analyse', 'stateWide' => true],
         ]],
 
         ['group' => 'Campaign & Activities', 'items' => [
-            ['label' => 'Campaign Activities', 'route' => 'campaign-activities.index', 'path' => '/dashboard/campaign-activities', 'icon' => 'Activity', 'can' => 'campaign.view'],
+            ['label' => 'Campaign Activities', 'route' => 'activities.index', 'icon' => 'Activity', 'can' => 'activities.view'],
+            ['label' => 'Mobilization Desk', 'route' => 'mobilization.index', 'icon' => 'Megaphone', 'can' => 'mobilization.view'],
+            ['label' => 'Pledge Targets', 'route' => 'mobilization.targets', 'icon' => 'TrendingUp', 'can' => 'mobilization.view'],
             ['label' => 'Events & Meetings', 'route' => 'events.index', 'path' => '/dashboard/events', 'icon' => 'Calendar', 'can' => 'campaign.view'],
-            ['label' => 'Mobilization Activities', 'route' => 'mobilization.index', 'path' => '/dashboard/mobilization', 'icon' => 'Megaphone', 'can' => 'campaign.view'],
             ['label' => 'Media & Publicity', 'route' => 'media.index', 'path' => '/dashboard/media', 'icon' => 'Star', 'can' => 'campaign.view'],
             ['label' => 'Voter Education', 'route' => 'voter-education.index', 'path' => '/dashboard/voter-education', 'icon' => 'BookOpen', 'can' => 'campaign.view'],
             ['label' => 'Youth & Women Wing', 'route' => 'youth-women.index', 'path' => '/dashboard/youth-women', 'icon' => 'Baby', 'can' => 'campaign.view'],
@@ -53,7 +55,7 @@ return [
         ]],
 
         ['group' => 'System', 'items' => [
-            ['label' => 'User Management', 'route' => 'users.index', 'path' => '/dashboard/users', 'icon' => 'Users', 'can' => 'users.manage'],
+            ['label' => 'User Management', 'route' => 'users.index', 'icon' => 'UserCog', 'can' => 'users.manage'],
             ['label' => 'Login Activity', 'route' => 'login-activity.index', 'icon' => 'Monitor', 'can' => 'users.manage'],
             ['label' => 'Roles & Permissions', 'route' => 'roles.index', 'path' => '/dashboard/roles', 'icon' => 'Key', 'can' => 'roles.manage'],
             ['label' => 'Settings', 'route' => 'settings.index', 'path' => '/dashboard/settings', 'icon' => 'Settings', 'can' => 'settings.manage'],
@@ -67,6 +69,7 @@ return [
             ['label' => 'Dashboard', 'route' => 'portal.home', 'icon' => 'Home', 'can' => 'portal.access', 'exact' => true],
             ['label' => 'Polling Units', 'route' => 'portal.pus', 'icon' => 'MapPin', 'can' => 'pu-tasks.manage', 'level' => 'ward'],
             ['label' => 'My Agents', 'route' => 'portal.agents', 'icon' => 'Users2', 'can' => 'pu-tasks.manage', 'level' => 'ward'],
+            ['label' => 'Mobilization', 'route' => 'portal.mobilization', 'icon' => 'Megaphone', 'can' => 'mobilization.record', 'featured' => true],
             ['label' => 'My Team', 'route' => 'portal.team', 'icon' => 'Users2', 'can' => 'campaign-teams.view'],
             ['label' => 'Profile', 'route' => 'portal.profile', 'icon' => 'User', 'can' => 'portal.access'],
         ]],

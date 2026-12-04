@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import FormActions from '@/components/forms/FormActions.vue';
+import FormActions from '@/components/ui/form/FormActions.vue';
 import Alert from '@/components/ui/Alert.vue';
 import Input from '@/components/ui/form/Input.vue';
 import SearchSelect from '@/components/ui/form/SearchSelect.vue';

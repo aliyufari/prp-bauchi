@@ -16,6 +16,8 @@ export interface AuthPayload {
   permissions: string[]
   jurisdiction: Jurisdiction
   navigation: import('./navigation').NavGroup[]
-  layout: 'app' | 'portal'
+  layout: 'app' | 'portal' | 'none'
+  /** Which dashboard the server gave this user (App\Support\Access). */
+  dashboard: 'admin' | 'scoped' | 'aspirant' | 'portal' | 'none'
   home: string                       // where this user lands after login
 }

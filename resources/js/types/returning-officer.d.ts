@@ -1,6 +1,8 @@
 import type { LocationOption } from '@/types/member'
 
 export interface ReturningOfficer {
+  /** What the viewer may do with this record (sent by the server). */
+  can?: { view: boolean; update: boolean; delete: boolean }
   id: string
   first_name: string
   middle_name: string | null

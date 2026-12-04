@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import FormActions from '@/components/forms/FormActions.vue';
+import FormActions from '@/components/ui/form/FormActions.vue';
 import LocationCascade from '@/components/location/LocationCascade.vue';
 import Alert from '@/components/ui/Alert.vue';
 import Input from '@/components/ui/form/Input.vue';
@@ -57,6 +57,16 @@ function handleLocationSelected(payload: { level: LocationLevel; option: Locatio
 }
 
 const totalValidVotes = computed(() => Object.values(props.form.party_votes || {}).reduce((sum, v) => sum + (Number(v) || 0), 0));
+const cast = computed(() => totalValidVotes.value + (Number(props.form.rejected_votes) || 0));
+/** Live checks, the same ones the analysis runs, so mistakes are caught while typing. */
+const warnings = computed(() => {
+    const out: string[] = [];
+    const accredited = Number(props.form.accredited_voters) || 0;
+    const registered = Number(props.form.registered_voters) || 0;
+    if (cast.value > accredited) out.push(`Votes cast (${cast.value.toLocaleString()}) are more than accredited voters (${accredited.toLocaleString()}).`);
+    if (registered > 0 && accredited > registered) out.push(`Accredited voters (${accredited.toLocaleString()}) are more than the register (${registered.toLocaleString()}).`);
+    return out;
+});
 const availableOffices = computed(() => {
     const election = props.elections.find((item) => item.value === props.form.election_id);
     const allowed = election?.type ? props.officeGroups[election.type] ?? [] : props.offices.map((item) => item.value);
@@ -153,6 +163,7 @@ watch(() => props.form.election_id, () => {
                 </div>
             </div>
             <p v-if="form.errors.party_votes" class="text-xs text-red-600">{{ form.errors.party_votes }}</p>
+            <Alert v-for="w in warnings" :key="w" variant="warning">{{ w }}</Alert>
         </fieldset>
 
         <fieldset class="space-y-4">

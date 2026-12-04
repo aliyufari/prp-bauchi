@@ -6,4 +6,7 @@
  */
 return [
     'active_offices' => ['governor'],
+
+    /* Our party's code in results (results.party_votes keys). Drives "our votes" on every dashboard. */
+    'our_party' => env('OUR_PARTY', 'PRP'),
 ];

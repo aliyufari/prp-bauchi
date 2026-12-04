@@ -17,16 +17,23 @@ use App\Http\Controllers\Dashboard\LoginActivityController;
 
 use App\Http\Controllers\Dashboard\{
     CoordinatorController, PartyAgentController, ReturningOfficerController,
-    StakeholderController, SupervisoryAgentController,
+    StakeholderController, SupervisoryAgentController, MobilizerController,
+    MobilizationController, CampaignActivityController, MobilizerPortalController, UserManagementController,
 };
 
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth'])->group(function () {
+/*
+| Two walls (see App\Http\Middleware\EnsureArea):
+|   area:management -> only users whose dashboard is admin / scoped / aspirant
+|   area:portal     -> only users whose dashboard is the field portal
+| Controllers still authorise every record by permission + jurisdiction on top of this.
+*/
+Route::middleware(['auth', 'area:management'])->group(function () {
     Route::get('dashboard/export', DashboardReportController::class)->name('dashboard.export');
     Route::get('dashboard/login-activity', [LoginActivityController::class, 'index'])->name('login-activity.index');
     Route::patch('dashboard/{module}/{user}/status', [UserManagementActionController::class, 'status'])
-        ->whereIn('module', ['party-agents', 'coordinators', 'stakeholders', 'returning-officers', 'supervisory-agents', 'members', 'aspirants'])
+        ->whereIn('module', ['party-agents', 'coordinators', 'stakeholders', 'returning-officers', 'supervisory-agents', 'members', 'aspirants', 'mobilizers'])
         ->name('managed-users.status');
     Route::prefix('dashboard/members')->name('members.')->group(function () {
         Route::get('/', [MemberController::class, 'index'])->name('index');
@@ -44,6 +51,7 @@ Route::middleware(['auth'])->group(function () {
         'stakeholders'       => [StakeholderController::class,      'stakeholder'],
         'returning-officers' => [ReturningOfficerController::class, 'returning_officer'],
         'supervisory-agents' => [SupervisoryAgentController::class, 'supervisory_agent'],
+        'mobilizers'         => [MobilizerController::class,        'mobilizer'],
     ];
 
     foreach ($people as $uri => [$controller, $param]) {
@@ -81,12 +89,8 @@ Route::middleware(['auth'])->group(function () {
     Route::prefix('dashboard/campaign-teams')->name('campaign-teams.')->group(function () {
         Route::get('/', [CampaignTeamController::class, 'index'])->name('index');
         Route::post('/', [CampaignTeamController::class, 'store'])->name('store');
-        Route::get('{campaign_team}', [CampaignTeamController::class, 'show'])->name('show');
         Route::patch('{campaign_team}', [CampaignTeamController::class, 'update'])->name('update');
         Route::delete('{campaign_team}', [CampaignTeamController::class, 'destroy'])->name('destroy');
-        Route::post('{campaign_team}/members', [CampaignTeamMemberController::class, 'store'])->name('members.store');
-        Route::patch('{campaign_team}/members/{team_member}', [CampaignTeamMemberController::class, 'update'])->name('members.update');
-        Route::delete('{campaign_team}/members/{team_member}', [CampaignTeamMemberController::class, 'destroy'])->name('members.destroy');
     });
 
     Route::prefix('dashboard/location-options')->name('location-options.')->group(function () {
@@ -101,6 +105,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/', [ElectionAnalysisController::class, 'index'])->name('index');
         Route::post('elections', [ElectionAnalysisController::class, 'storeElection'])->name('elections.store');
         Route::patch('elections/{election}/toggle', [ElectionAnalysisController::class, 'toggleElection'])->name('elections.toggle');
+        Route::delete('elections/{election}', [ElectionAnalysisController::class, 'destroyElection'])->name('elections.destroy');
+        Route::get('print', [ElectionAnalysisController::class, 'print'])->name('print');
         Route::get('export', [ElectionAnalysisController::class, 'exportCsv'])->name('export');
         Route::get('export/excel', [ElectionAnalysisController::class, 'exportExcel'])->name('export.excel');
     });
@@ -113,10 +119,56 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('{result}', [ResultController::class, 'destroy'])->name('destroy');
     });
 
+    // Mobilization desk: review what mobilizers bring in, and set pledge targets per polling unit.
+    Route::prefix('dashboard/mobilization')->name('mobilization.')->group(function () {
+        Route::get('/', [MobilizationController::class, 'index'])->name('index');
+        Route::get('export', [MobilizationController::class, 'export'])->name('export');
+        Route::post('bulk-review', [MobilizationController::class, 'bulkReview'])->name('bulk-review');
+        Route::get('targets', [MobilizationController::class, 'targets'])->name('targets');
+        Route::patch('targets/{polling_unit}', [MobilizationController::class, 'updateTarget'])->name('targets.update');
+        Route::patch('{mobilization_record}', [MobilizationController::class, 'review'])->name('review');
+        Route::delete('{mobilization_record}', [MobilizationController::class, 'destroy'])->name('destroy');
+    });
+
+    // Read-only profile of the signed-in manager (portal users have portal/profile).
+
+    // User management: super admins manage the admins who help them.
+    Route::prefix('dashboard/users')->name('users.')->group(function () {
+        Route::get('/', [UserManagementController::class, 'index'])->name('index');
+        Route::post('/', [UserManagementController::class, 'store'])->name('store');
+        Route::patch('{admin}', [UserManagementController::class, 'update'])->name('update');
+        Route::patch('{admin}/status', [UserManagementController::class, 'status'])->name('status');
+        Route::delete('{admin}', [UserManagementController::class, 'destroy'])->name('destroy');
+    });
+
+    // Campaign activities (rallies, town halls, door-to-door...) inside the user's area.
+    Route::prefix('dashboard/activities')->name('activities.')->group(function () {
+        Route::get('/', [CampaignActivityController::class, 'index'])->name('index');
+        Route::post('/', [CampaignActivityController::class, 'store'])->name('store');
+        Route::patch('{campaign_activity}', [CampaignActivityController::class, 'update'])->name('update');
+        Route::delete('{campaign_activity}', [CampaignActivityController::class, 'destroy'])->name('destroy');
+    });
+
+    // Management review of what the agents submitted.
+    Route::get('dashboard/pu-reports', [PuTaskController::class, 'reports'])->name('pu-reports.index');
+});
+
+/*
+| Field portal (party agents, mobilizers, members, stakeholders, team members).
+*/
+Route::middleware(['auth', 'area:portal'])->group(function () {
     // Portal pages shared by every portal user (home is in web.php).
     Route::get('portal/profile', [PortalController::class, 'profile'])->name('portal.profile');
     Route::get('portal/agents', [PortalController::class, 'agents'])->name('portal.agents');
     Route::get('portal/team', [PortalController::class, 'team'])->name('portal.team');
+
+    // Mobilizers: record supporters and follow their own quota.
+    Route::prefix('portal/mobilization')->name('portal.mobilization')->group(function () {
+        Route::get('/', [MobilizerPortalController::class, 'index'])->name('');
+        Route::post('/', [MobilizerPortalController::class, 'store'])->name('.store');
+        Route::patch('{my_record}', [MobilizerPortalController::class, 'update'])->name('.update');
+        Route::delete('{my_record}', [MobilizerPortalController::class, 'destroy'])->name('.destroy');
+    });
 
     // Party-agent field tasks (PU agent: own PU, ward agent: every PU in the ward). Rendered in the portal layout.
     Route::prefix('portal/polling-units')->name('portal.pus')->group(function () {
@@ -132,8 +184,21 @@ Route::middleware(['auth'])->group(function () {
         Route::post('{pu}/video', [PuTaskController::class, 'saveVideo'])->name('.video.save');
         Route::delete('{pu}/result/file', [PuTaskController::class, 'deleteFile'])->name('.result.file');
     });
-    Route::get('pu-media/{pu}/{kind}/{index?}', [PuTaskController::class, 'media'])->whereIn('kind', ['video', 'sheet'])->name('pu-media');
+});
 
-    // Management review of what the agents submitted.
-    Route::get('dashboard/pu-reports', [PuTaskController::class, 'reports'])->name('pu-reports.index');
+/*
+| Shared by both sides. Each controller authorises the record itself (route bindings only
+| resolve records the viewer may see), so no area wall is needed here.
+*/
+Route::middleware('auth')->group(function () {
+    // Team leads and members open their team from the portal; managers from the dashboard.
+    Route::prefix('dashboard/campaign-teams')->name('campaign-teams.')->group(function () {
+        Route::get('{campaign_team}', [CampaignTeamController::class, 'show'])->name('show');
+        Route::post('{campaign_team}/members', [CampaignTeamMemberController::class, 'store'])->name('members.store');
+        Route::patch('{campaign_team}/members/{team_member}', [CampaignTeamMemberController::class, 'update'])->name('members.update');
+        Route::delete('{campaign_team}/members/{team_member}', [CampaignTeamMemberController::class, 'destroy'])->name('members.destroy');
+    });
+
+    // Evidence files: agents see their own unit's, reviewers the units in their area.
+    Route::get('pu-media/{pu}/{kind}/{index?}', [PuTaskController::class, 'media'])->whereIn('kind', ['video', 'sheet'])->name('pu-media');
 });

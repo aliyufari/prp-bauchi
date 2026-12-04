@@ -127,10 +127,13 @@ final class LocationChain
             return null;
         }
 
-        return Cache::remember(
-            "location-name:{$level}:{$id}",
+        // Always in capitals, as in the INEC sheet, whatever casing the row was saved with.
+        $name = Cache::remember(
+            "location-name:v2:{$level}:{$id}",
             3600,
             fn () => DB::table(self::TABLES[$level])->where('id', $id)->value('name'),
         );
+
+        return $name === null ? null : mb_strtoupper($name, 'UTF-8');
     }
 }

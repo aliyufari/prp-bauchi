@@ -12,13 +12,13 @@ class ConstituencySeeder extends Seeder
 {
     public function run(): void
     {
-        $state = State::where('name', 'Bauchi')->firstOrFail();
+        $state = State::findOrFail(\App\Support\LocationChain::operatingStateId());
 
         $this->make($state, 'Bauchi Governorship', ConstituencyType::GOVERNORSHIP, 'Governor of Bauchi State');
 
         // Bauchi's three senatorial districts, named after the zones.
         Zone::where('state_id', $state->id)->orderBy('name')->get()->each(
-            fn (Zone $zone) => $this->make($state, "{$zone->name} Senatorial District", ConstituencyType::SENATORIAL, "Senator for {$zone->name}"),
+            fn (Zone $zone) => $this->make($state, "{$zone->name} Senatorial District", ConstituencyType::SENATORIAL, "Senator for {$zone->name}", ['zone_id' => $zone->id]),
         );
 
         // Placeholders for the remaining offices. Real constituencies are imported in production.
@@ -30,11 +30,16 @@ class ConstituencySeeder extends Seeder
         }
     }
 
-    private function make(State $state, string $name, ConstituencyType $type, string $description): void
+    private function make(State $state, string $name, ConstituencyType $type, string $description, array $place = []): void
     {
-        Constituency::firstOrCreate(
+        $c = Constituency::firstOrCreate(
             ['name' => $name, 'type' => $type->value],
-            ['state_id' => $state->id, 'description' => $description],
+            ['state_id' => $state->id, 'description' => $description] + $place,
         );
+
+        // Backfill the area on districts created before it was recorded (drives the aspirant dashboard).
+        if ($place && array_diff_assoc($place, $c->only(array_keys($place)))) {
+            $c->update($place);
+        }
     }
 }

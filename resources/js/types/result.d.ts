@@ -19,6 +19,10 @@ export interface Result {
   date: string | null
 
   registered_voters: number
+  /** accredited ÷ registered (from the polling-unit register), in % */
+  turnout: number
+  /** codes from ResultTally::FLAGS: over_voting, over_accreditation, high_turnout, no_votes, no_evidence */
+  checks: string[]
   accredited_voters: number
   rejected_votes: number
   party_votes: PartyVotes
@@ -48,6 +52,7 @@ export interface ResultStatistics {
   verified: number
   pending: number
   disputed: number
+  flagged: number
 }
 
 export interface OfficeOption { value: string; label: string }
