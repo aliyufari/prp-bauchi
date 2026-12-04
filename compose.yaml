@@ -47,25 +47,6 @@ services:
     networks:
       - prp
 
-  queue:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: prp-app-queue:latest
-    user: "33:33"
-    restart: unless-stopped
-    working_dir: /var/www/html
-    env_file:
-      - .env.production
-    volumes:
-      - ./storage:/var/www/html/storage
-    depends_on:
-      mysql:
-        condition: service_healthy
-    networks:
-      - prp
-    command: php artisan queue:work --sleep=3 --tries=3 --timeout=90
-
 volumes:
   public_data:
     name: prp-app_public_data
