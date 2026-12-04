@@ -53,6 +53,8 @@ COPY . .
 COPY --from=vendor /var/www/html/vendor ./vendor
 COPY --from=frontend /app/public/build ./public/build
 
+RUN printf "memory_limit=512M\nmax_execution_time=120\n" > /usr/local/etc/php/conf.d/zz-limits.ini
+
 RUN composer dump-autoload --optimize \
     && mkdir -p \
     storage/framework/cache \
